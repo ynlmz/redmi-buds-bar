@@ -21,7 +21,9 @@ jobs:
       - name: Verify bundled binary and signature
         run: |
           app=build/RedmiBudsBar.app
-          lipo -verify_arch arm64 x86_64 "$app/Contents/MacOS/RedmiBudsBar"
+          archs=" $(lipo -archs "$app/Contents/MacOS/RedmiBudsBar") "
+          echo "Bundled architectures:$archs"
+          [[ "$archs" == *" arm64 "* && "$archs" == *" x86_64 "* ]]
           codesign --verify --deep --strict "$app"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
