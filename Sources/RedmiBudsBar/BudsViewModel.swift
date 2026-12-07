@@ -32,6 +32,7 @@ final class BudsViewModel {
     private let transport = RFCOMMTransport()
     private var session = BudsSession()
     private var retryTimer: Timer?
+    private var connectionTimeout: Task<Void, Never>?
     private var connectNotification: IOBluetoothUserNotification?
     private var disconnectNotification: IOBluetoothUserNotification?
     private var observer: NotificationBridge?
@@ -60,7 +61,6 @@ final class BudsViewModel {
     func reconnect() {
         Log.app.info("Manual reconnect requested")
         transport.disconnect()
-        session = BudsSession()
         connection = .disconnected
         attemptConnection(force: true)
     }
@@ -120,8 +120,17 @@ final class BudsViewModel {
         }
         connection = .connecting
         lastError = nil
-        session = BudsSession()
-        transport.connect(to: device)
+        let model = BudsModel.resolve(name: deviceName).id
+        session = BudsSession(model: model)
+        connectionTimeout?.cancel()
+        connectionTimeout = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(20))
+            guard !Task.isCancelled, let self, self.connection == .connecting else { return }
+            Log.transport.error("No control session response before timeout")
+            self.transport.disconnect()
+            self.handle(.failed(tr("Control connection timed out.")))
+        }
+        transport.connect(to: device, model: model)
     }
 
     private func observeDisconnect(of device: IOBluetoothDevice) {
@@ -133,7 +142,7 @@ final class BudsViewModel {
     private func handle(_ event: RFCOMMTransport.Event) {
         switch event {
         case .opened:
-            // Connected at the transport level; the protocol handshake starts now.
+            // The control session is ready only after the earbuds respond.
             for frame in session.begin() { send(frame) }
         case .data(let bytes):
             Log.protocolLog.debug("RX \(bytes.hexString, privacy: .public)")
@@ -141,9 +150,11 @@ final class BudsViewModel {
             for frame in output.outgoing { send(frame) }
             for event in output.events { apply(event) }
         case .closed:
+            connectionTimeout?.cancel()
             connection = .disconnected
             findingTarget = nil
         case .failed(let message):
+            connectionTimeout?.cancel()
             lastError = message
             connection = .disconnected
         }
@@ -153,6 +164,7 @@ final class BudsViewModel {
         switch event {
         case .authenticated:
             connection = .connected
+            connectionTimeout?.cancel()
             Log.protocolLog.info("Authenticated")
         case .unhandled(let message):
             Log.protocolLog.notice("Unhandled frame: \(message.encode().hexString, privacy: .public)")
@@ -170,7 +182,11 @@ final class BudsViewModel {
             break
         }
         state.apply(event)
-        if case .deviceInfo = event, connection != .connected { connection = .connected }
+        if case .deviceInfo = event, connection == .connecting {
+            connection = .connected
+            connectionTimeout?.cancel()
+            Log.protocolLog.info("Device info received; control session connected")
+        }
         if case .config(let updates) = event {
             for case .earbudsPosition(let flags) in updates {
                 Log.protocolLog.info("Earbuds position flags: \(flags.rawValue, format: .hex)")

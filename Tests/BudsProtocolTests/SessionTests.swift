@@ -11,6 +11,30 @@ final class SessionTests: XCTestCase {
         XCTAssertEqual(session.begin(), [hex(Fixture.phoneAuthChallenge)])
     }
 
+    func testLiteStartsWithDirectStateRequests() {
+        var session = BudsSession(model: .buds6Lite)
+        XCTAssertEqual(session.begin(), [
+            hex("fedcbac002000500ffffffffef"),
+            hex("fedcbac009000501ffffffffef"),
+            hex("fedcbac0f30003020007ef"),
+        ])
+        let reply = session.receive(hex("fedcba00020007000004075f2cffef"))
+        guard case .deviceInfo(let info)? = reply.events.first else { return XCTFail("expected device info") }
+        XCTAssertEqual(info.battery.left?.percent, 95)
+    }
+
+    func testLiteNoiseModesAndNotificationAcknowledgement() {
+        var session = BudsSession(model: .buds6Lite)
+        _ = session.begin()
+        XCTAssertEqual(session.send(.setNoiseMode(.noiseCancelling)), [hex("fedcbac008000403020401ef")])
+        XCTAssertEqual(session.send(.setNoiseMode(.off)), [hex("fedcbac008000404020400ef")])
+        XCTAssertEqual(session.send(.setNoiseMode(.transparency)), [hex("fedcbac008000405020402ef")])
+        let update = session.receive(hex("fedcbac7f400064e04000b0203ef"))
+        XCTAssertEqual(update.events, [.config([.noiseModeChanged(mode: .transparency, strength: 3)])])
+        XCTAssertEqual(update.outgoing, [hex("fedcba00f40002004eef")])
+        XCTAssertEqual(session.receive(hex("fedcba000800020005ef")).events, [.commandAcknowledged(.anc)])
+    }
+
     /// Replays the captured handshake and checks every frame the phone sent.
     func testFullHandshakeReplay() {
         var session = makeSession()

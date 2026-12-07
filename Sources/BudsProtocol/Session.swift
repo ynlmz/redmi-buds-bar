@@ -22,20 +22,31 @@ public struct SessionOutput: Equatable, Sendable {
 }
 
 /// Pure protocol state machine: feed it received bytes, send what it returns.
-/// The handshake mirrors Gadgetbridge: the phone challenges first, then answers the earbuds' challenge.
+/// Most models use the Gadgetbridge handshake; the Buds 6 Lite FD2D endpoint accepts direct requests.
 public struct BudsSession: Sendable {
     private var decoder = FrameDecoder()
     private var builder = CommandBuilder()
+    private var isLite = false
     private let makeChallenge: @Sendable () -> [UInt8]
 
     public init(challenge: @escaping @Sendable () -> [UInt8] = { Authentication.randomChallenge() }) {
         self.makeChallenge = challenge
     }
 
+    public init(model: BudsModel.Identifier) {
+        self.init()
+        isLite = model == .buds6Lite
+    }
+
     /// Frames to send right after the RFCOMM channel opened.
     public mutating func begin() -> [[UInt8]] {
         decoder = FrameDecoder()
-        builder = CommandBuilder()
+        builder = CommandBuilder(requestType: isLite ? .earbudsRequest : .phoneRequest)
+        if isLite {
+            return builder.frames(.requestDeviceInfo)
+                + builder.frames(.requestRunInfo)
+                + builder.frames(.requestConfig([.equalizerPreset]))
+        }
         let challenge = makeChallenge()
         let message = builder.message(.authChallenge, payload: [0x01] + challenge)
         return [message.encode()]
@@ -54,13 +65,14 @@ public struct BudsSession: Sendable {
     }
 
     private func acknowledge(_ message: Message) -> [UInt8] {
-        Message(type: .response, opcode: message.opcode, sequence: message.sequence).encode()
+        Message(type: isLite ? .unknown(0x00) : .response,
+                opcode: message.opcode, sequence: message.sequence).encode()
     }
 
     private mutating func handle(_ message: Message, into output: inout SessionOutput) {
         switch message.opcode {
         case .authChallenge:
-            if message.type == .response {
+            if !message.type.isRequest {
                 // The earbuds' answer is not verified (same as Gadgetbridge).
                 output.outgoing.append(builder.message(.authConfirm, payload: [0x01, 0x00]).encode())
             } else if message.payload.count >= 17 {
@@ -95,7 +107,7 @@ public struct BudsSession: Sendable {
             output.events.append(.config(ConfigUpdate.parse(message.payload, isNotification: true)))
             if message.type.isRequest { output.outgoing.append(acknowledge(message)) }
         case .anc, .setConfig:
-            if message.type == .response {
+            if !message.type.isRequest {
                 output.events.append(.commandAcknowledged(message.opcode))
             } else {
                 output.events.append(.unhandled(message))
