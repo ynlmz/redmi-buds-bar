@@ -73,7 +73,6 @@ struct ModeTile: View {
 struct Chip: View {
     let title: String
     let isSelected: Bool
-    let namespace: Namespace.ID
     let action: () -> Void
 
     var body: some View {
@@ -82,20 +81,12 @@ struct Chip: View {
                 .font(.caption.weight(isSelected ? .semibold : .medium))
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 7)
+                .frame(maxWidth: .infinity, minHeight: 30)
                 .foregroundStyle(isSelected ? Color.primary : Color.secondary)
-                .background {
-                    ZStack {
-                        Capsule().fill(Theme.controlFill)
-                        if isSelected {
-                            Capsule().fill(Theme.selectedFill).matchedGeometryEffect(id: "chipSelection", in: namespace)
-                        }
-                    }
-                }
-                .contentShape(Capsule())
+                .background(isSelected ? Theme.selectedFill : Theme.controlFill, in: Capsule())
+                .contentShape(Rectangle())
         }
-        .buttonStyle(PressScaleStyle())
+        .buttonStyle(.plain)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }

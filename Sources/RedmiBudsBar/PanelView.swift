@@ -1,6 +1,9 @@
 import BudsProtocol
 import SwiftUI
 
+// Use the property wrapper without requiring the newer SDK's SwiftUI macro plugin.
+private typealias ViewState<Value> = SwiftUI.State<Value>
+
 /// Sections of the connected panel, shown one at a time through the tab bar.
 enum PanelTab: String, CaseIterable {
     case noise, equalizer, extras, gestures
@@ -24,14 +27,13 @@ enum PanelTab: String, CaseIterable {
     }
 }
 
-/// Root of the menu bar panel. Its ideal size drives the size of the hosting window.
+/// Reports content height independently of the window's scroll viewport.
 struct PanelView: View {
     let model: BudsViewModel
-    var maxHeight = Theme.maxPanelHeight
+    let onContentHeightChange: (CGFloat) -> Void
     @AppStorage("selectedPanelTab") private var storedTab = PanelTab.noise.rawValue
-    @State private var showSettings = false
+    @ViewState private var showSettings = false
     private let localizer = Localizer.shared
-    private let contentInset: CGFloat = 14
 
     private var availableTabs: [PanelTab] {
         let caps = model.budsModel
@@ -49,15 +51,15 @@ struct PanelView: View {
     }
 
     var body: some View {
-        ViewThatFits(in: .vertical) {
+        ScrollView {
             content
-            ScrollView { content }
-                .scrollIndicators(.hidden)
-                .frame(height: max(1, maxHeight - 2 * contentInset))
+                .padding(14)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height.rounded(.up) } action: { height in
+                    onContentHeightChange(height)
+                }
         }
-        .padding(.vertical, contentInset)
+        .scrollBounceBehavior(.basedOnSize)
         .frame(width: Theme.panelWidth)
-        .frame(maxHeight: maxHeight, alignment: .top)
         .environment(\.locale, localizer.locale)
     }
 
@@ -74,12 +76,12 @@ struct PanelView: View {
                     }
                     tabContent(selection)
                 }
-                BatteryCard(battery: model.state.battery, position: model.state.position)
+                BatteryCard(battery: model.state.battery,
+                            bothInCase: model.state.bothEarbudsInCase(for: model.budsModel.id))
             } else {
                 OfflineCard(model: model)
             }
         }
-        .padding(.horizontal, contentInset)
     }
 
     @ViewBuilder private func tabContent(_ tab: PanelTab) -> some View {
@@ -218,12 +220,7 @@ struct OfflineCard: View {
 
 struct BatteryCard: View {
     let battery: BatteryStatus
-    let position: EarbudsPositionFlags?
-
-    private var bothInCase: Bool {
-        guard let position else { return false }
-        return position.leftInCase && position.rightInCase
-    }
+    let bothInCase: Bool
 
     var body: some View {
         Card(title: tr("Battery")) {
@@ -248,21 +245,20 @@ struct NoiseCard: View {
         Card(title: tr("Noise control")) {
             HStack(spacing: 6) { modeButtons(caps.ambientSoundModes) }
                 .disabled(model.noiseModeChange.pending != nil)
-            if model.noiseModeChange.pending != nil {
-                Label(tr("Switching noise mode…"), systemImage: "ellipsis")
-                    .font(.caption).foregroundStyle(.secondary)
-            } else if model.noiseModeChange == .failed {
+            if model.noiseModeChange == .failed {
                 Label(tr("Earbuds didn’t confirm the change."), systemImage: "exclamationmark.circle")
                     .font(.caption).foregroundStyle(.secondary)
             }
             if model.noiseModeChange.pending == nil {
-                if state.noiseMode == .noiseCancelling, let strength = state.noiseCancellingStrength {
+                if state.noiseMode == .noiseCancelling, !caps.noiseCancellingStrengths.isEmpty,
+                   let strength = state.noiseCancellingStrength {
                     levelPicker(
                         title: tr("Noise cancelling level"),
                         options: options(caps.noiseCancellingStrengths, including: strength),
                         selection: strength, label: \.title, set: model.setNoiseCancellingStrength)
                 }
-                if state.noiseMode == .transparency, let strength = state.transparencyStrength {
+                if state.noiseMode == .transparency, !caps.transparencyStrengths.isEmpty,
+                   let strength = state.transparencyStrength {
                     levelPicker(
                         title: tr("Transparency type"), options: options(caps.transparencyStrengths, including: strength),
                         selection: strength, label: \.title, set: model.setTransparencyStrength)
@@ -298,28 +294,32 @@ struct NoiseCard: View {
 
 struct EqualizerCard: View {
     let model: BudsViewModel
-    @Namespace private var namespace
     private let columns = [GridItem(.adaptive(minimum: 88), spacing: 6)]
 
     var body: some View {
         let state = model.state
         let caps = model.budsModel
+        let active = model.activeCustomPreset
         Card(title: tr("Equalizer")) {
             LazyVGrid(columns: columns, spacing: 6) {
                 ForEach(caps.equalizerPresets.filter { $0 != .custom }, id: \.self) { preset in
-                    Chip(title: preset.title, isSelected: state.equalizerPreset == preset, namespace: namespace) {
-                        withAnimation(.snappy(duration: 0.25)) { model.setEqualizerPreset(preset) }
+                    Chip(title: preset.title, isSelected: state.equalizerPreset == preset) {
+                        model.setEqualizerPreset(preset)
                     }
                 }
                 if caps.supportsCustomEqualizer {
                     ForEach(CustomEqualizerPreset.allCases, id: \.self) { preset in
-                        Chip(title: preset.title, isSelected: model.activeCustomPreset == preset, namespace: namespace) {
-                            withAnimation(.snappy(duration: 0.25)) { model.applyCustomPreset(preset) }
+                        Chip(title: preset.title, isSelected: active == preset) {
+                            model.applyCustomPreset(preset)
                         }
                     }
                 }
             }
-            if let active = model.activeCustomPreset, active.suggestsNoiseCancelling, state.noiseMode != .noiseCancelling {
+            if model.equalizerChangeFailed {
+                Label(tr("Earbuds didn’t confirm the equalizer change."), systemImage: "exclamationmark.circle")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            if let active, active.suggestsNoiseCancelling, state.noiseMode != .noiseCancelling {
                 Button {
                     withAnimation { model.setNoiseMode(.noiseCancelling) }
                 } label: {
@@ -478,7 +478,7 @@ struct SettingsCard: View {
     let model: BudsViewModel
     @AppStorage("showBatteryInMenuBar") private var showBattery = true
     @AppStorage(BudsViewModel.lowBatteryDefaultsKey) private var lowBattery = true
-    @State private var launchAtLogin = LaunchAtLogin.isEnabled
+    @ViewState private var launchAtLogin = LaunchAtLogin.isEnabled
     @Bindable private var localizer = Localizer.shared
 
     var body: some View {

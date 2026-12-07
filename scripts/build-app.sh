@@ -12,8 +12,8 @@ INSTALL_DIR="$HOME/Applications"
 cd "$ROOT"
 # Build each architecture with SwiftPM's native build system. The multi-arch
 # Xcode build system does not honor this package's per-target Swift 5 mode.
-ARM_FLAGS=(-c release --triple arm64-apple-macosx14.0)
-INTEL_FLAGS=(-c release --triple x86_64-apple-macosx14.0)
+ARM_FLAGS=(-c release --build-system native --triple arm64-apple-macosx14.0)
+INTEL_FLAGS=(-c release --build-system native --triple x86_64-apple-macosx14.0)
 swift build "${ARM_FLAGS[@]}"
 swift build "${INTEL_FLAGS[@]}"
 ARM_BIN_DIR="$(swift build "${ARM_FLAGS[@]}" --show-bin-path)"
@@ -30,6 +30,7 @@ if [ ! -d "$RESOURCE_BUNDLE" ]; then
     exit 1
 fi
 cp -R "$RESOURCE_BUNDLE" "$APP_DIR/Contents/Resources/"
+cp "$ROOT/assets/AppIcon.icns" "$APP_DIR/Contents/Resources/"
 
 cat > "$APP_DIR/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
@@ -46,6 +47,8 @@ cat > "$APP_DIR/Contents/Info.plist" <<PLIST
     <string>$APP_NAME</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
+    <key>CFBundleIconFile</key>
+    <string>AppIcon.icns</string>
     <key>CFBundleShortVersionString</key>
     <string>$VERSION</string>
     <key>CFBundleVersion</key>

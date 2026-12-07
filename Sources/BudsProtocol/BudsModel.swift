@@ -108,8 +108,7 @@ public struct BudsModel: Equatable, Sendable {
 
     private static let buds6Lite = BudsModel(.buds6Lite, "Redmi Buds 6 Lite") {
         $0.ambientSoundModes = AmbientSoundMode.allCases
-        $0.noiseCancellingStrengths = NoiseCancellingStrength.allCases
-        $0.transparencyStrengths = TransparencyStrength.allCases
+        // Keep the three documented user-facing modes; firmware level fields are not controls.
         $0.equalizerPresets = [.standard, .bass, .voice, .treble, .custom]
         $0.supportsCustomEqualizer = true
         $0.supportsFindDevice = true

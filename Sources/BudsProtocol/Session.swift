@@ -5,6 +5,8 @@ public enum BudsEvent: Equatable, Sendable {
     case runInfo(RunInfo)
     case status([StatusUpdate])
     case config([ConfigUpdate])
+    /// A configuration reply correlated to the last successful equalizer write.
+    case equalizerReadback([ConfigUpdate])
     /// A response to a command we sent (ANC / SET_CONFIG).
     case commandAcknowledged(Opcode)
     /// A frame this implementation does not interpret; log it.
@@ -27,6 +29,14 @@ public struct BudsSession: Sendable {
     private var decoder = FrameDecoder()
     private var builder = CommandBuilder()
     private var isLite = false
+    private enum EqualizerStage: Sendable {
+        case preset
+        case customSlot(EqualizerCurve)
+        case curve
+    }
+
+    private var equalizerWrite: (sequence: UInt8, stage: EqualizerStage)?
+    private var equalizerReads: Set<UInt8> = []
     private let makeChallenge: @Sendable () -> [UInt8]
 
     public init(challenge: @escaping @Sendable () -> [UInt8] = { Authentication.randomChallenge() }) {
@@ -42,10 +52,11 @@ public struct BudsSession: Sendable {
     public mutating func begin() -> [[UInt8]] {
         decoder = FrameDecoder()
         builder = CommandBuilder(requestType: isLite ? .earbudsRequest : .phoneRequest)
+        cancelEqualizerChange()
         if isLite {
             return builder.frames(.requestDeviceInfo)
                 + builder.frames(.requestRunInfo)
-                + builder.frames(.requestConfig([.effectStrength, .equalizerPreset]))
+                + builder.frames(.requestConfig([.equalizerPreset]))
         }
         let challenge = makeChallenge()
         let message = builder.message(.authChallenge, payload: [0x01] + challenge)
@@ -53,17 +64,22 @@ public struct BudsSession: Sendable {
     }
 
     public mutating func send(_ command: Command) -> [[UInt8]] {
-        if isLite {
-            // The Lite stores level changes separately from applying the active mode.
-            switch command {
-            case .setNoiseCancellingStrength:
-                return builder.frames(command) + builder.frames(.setNoiseMode(.noiseCancelling))
-            case .setTransparencyStrength:
-                return builder.frames(command) + builder.frames(.setNoiseMode(.transparency))
-            default: break
-            }
+        switch command {
+        case .setEqualizerPreset:
+            cancelEqualizerChange()
+            equalizerWrite = (builder.sequence, .preset)
+        case .setCustomEqualizer(let curve):
+            cancelEqualizerChange()
+            equalizerWrite = (builder.sequence, .customSlot(curve))
+            return builder.frames(.setEqualizerPreset(.custom))
+        default: break
         }
         return builder.frames(command)
+    }
+
+    public mutating func cancelEqualizerChange() {
+        equalizerWrite = nil
+        equalizerReads.removeAll()
     }
 
     public mutating func receive(_ bytes: [UInt8]) -> SessionOutput {
@@ -81,6 +97,9 @@ public struct BudsSession: Sendable {
 
     private mutating func handle(_ message: Message, into output: inout SessionOutput) {
         guard message.status == 0 else {
+            if message.opcode == .setConfig, equalizerWrite?.sequence == message.sequence {
+                equalizerWrite = nil
+            }
             output.events.append(.unhandled(message))
             return
         }
@@ -116,12 +135,37 @@ public struct BudsSession: Sendable {
             output.events.append(.status(StatusUpdate.parse(message.payload)))
             if message.type.isRequest { output.outgoing.append(acknowledge(message)) }
         case .getConfig:
-            output.events.append(.config(ConfigUpdate.parse(message.payload, isNotification: false)))
+            let updates = ConfigUpdate.parse(message.payload, isNotification: false)
+            if equalizerReads.remove(message.sequence) != nil {
+                output.events.append(.equalizerReadback(updates))
+            } else {
+                output.events.append(.config(updates))
+            }
         case .notifyConfig:
             output.events.append(.config(ConfigUpdate.parse(message.payload, isNotification: true)))
             if message.type.isRequest { output.outgoing.append(acknowledge(message)) }
         case .anc, .setConfig:
             if !message.type.isRequest {
+                if message.opcode == .setConfig, let write = equalizerWrite,
+                   write.sequence == message.sequence {
+                    if case .customSlot(let curve) = write.stage {
+                        // Do not write a curve while the device is still switching into its custom slot.
+                        equalizerWrite = (builder.sequence, .curve)
+                        output.outgoing += builder.frames(.setCustomEqualizer(curve))
+                    } else {
+                        equalizerWrite = nil
+                        let keys: [ConfigCode]
+                        if case .curve = write.stage {
+                            keys = [.equalizerPreset, .equalizerCurve]
+                        } else {
+                            keys = [.equalizerPreset]
+                        }
+                        let sequence = builder.sequence
+                        let frames = builder.frames(.requestConfig(keys))
+                        for offset in frames.indices { equalizerReads.insert(sequence &+ UInt8(offset)) }
+                        output.outgoing += frames
+                    }
+                }
                 output.events.append(.commandAcknowledged(message.opcode))
             } else {
                 output.events.append(.unhandled(message))

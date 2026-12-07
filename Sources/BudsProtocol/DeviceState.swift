@@ -21,8 +21,17 @@ public struct DeviceState: Equatable, Sendable {
 
     public init() {}
 
+    public func bothEarbudsInCase(for model: BudsModel.Identifier) -> Bool {
+        if model == .buds6Lite {
+            // The Lite's reported position bits do not use the shared docking layout.
+            return battery.left?.isCharging == true && battery.right?.isCharging == true
+        }
+        return position?.leftInCase == true && position?.rightInCase == true
+    }
 
-    public mutating func apply(_ event: BudsEvent) {
+    public mutating func apply(_ event: BudsEvent, model: BudsModel.Identifier = .generic) {
+        // On the Lite only GET_DEVICE_RUN_INFO describes the active mode, not config notifications.
+        let useNotifiedMode = model != .buds6Lite
         switch event {
         case .deviceInfo(let info):
             name = info.name ?? name
@@ -36,18 +45,18 @@ public struct DeviceState: Equatable, Sendable {
             for update in updates {
                 switch update {
                 case .battery(let status): battery = status
-                case .noiseMode(let mode): if let mode { noiseMode = mode }
+                case .noiseMode(let mode): if useNotifiedMode, let mode { noiseMode = mode }
                 case .unknown: break
                 }
             }
-        case .config(let updates):
-            for update in updates { apply(update) }
+        case .config(let updates), .equalizerReadback(let updates):
+            for update in updates { apply(update, useNotifiedMode: useNotifiedMode) }
         case .authenticated, .commandAcknowledged, .unhandled:
             break
         }
     }
 
-    private mutating func apply(_ update: ConfigUpdate) {
+    private mutating func apply(_ update: ConfigUpdate, useNotifiedMode: Bool) {
         switch update {
         case .gestures(let value): gestures = value
         case .ambientSoundCycle(let left, let right): ambientSoundCycle = (left, right)
@@ -60,7 +69,7 @@ public struct DeviceState: Equatable, Sendable {
         case .transparencyStrength(let value): if let value { transparencyStrength = value }
         case .noiseModeChanged(let mode, let strength):
             guard let mode else { return }
-            noiseMode = mode
+            if useNotifiedMode { noiseMode = mode }
             switch mode {
             case .noiseCancelling: noiseCancellingStrength = NoiseCancellingStrength(rawValue: strength) ?? noiseCancellingStrength
             case .transparency: transparencyStrength = TransparencyStrength(rawValue: strength) ?? transparencyStrength

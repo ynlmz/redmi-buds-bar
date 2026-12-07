@@ -2,16 +2,6 @@ import AppKit
 import Observation
 import SwiftUI
 
-/// Hosting view that reports ideal-size changes so the panel can follow its SwiftUI content.
-private final class SizeReportingHostingView<Content: View>: NSHostingView<Content> {
-    var onIntrinsicSizeChange: (() -> Void)?
-
-    override func invalidateIntrinsicContentSize() {
-        super.invalidateIntrinsicContentSize()
-        onIntrinsicSizeChange?()
-    }
-}
-
 /// Borderless floating panel that can take key focus (menus, Escape) without activating the app.
 private final class PopupPanel: NSPanel {
     override var canBecomeKey: Bool { true }
@@ -23,7 +13,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var model: BudsViewModel!
     private var statusItem: NSStatusItem!
     private var panel: PopupPanel?
-    private var hostingView: SizeReportingHostingView<PanelView>?
+    private var panelContentHeight: CGFloat = 200
     private var clickMonitor: Any?
     private var keyMonitor: Any?
     private var resizeScheduled = false
@@ -48,6 +38,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             button.imagePosition = .imageLeading
             button.target = self
             button.action = #selector(togglePanel)
+            button.sendAction(on: .leftMouseUp)
         }
         updateStatusItem()
         observeModel()
@@ -107,12 +98,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if panel?.isVisible == true { closePanel() } else { openPanel() }
     }
 
+    private var statusButtonAnchor: (frame: NSRect, screen: NSScreen?)? {
+        guard let button = statusItem.button, let window = button.window else { return nil }
+        return (window.convertToScreen(button.convert(button.bounds, to: nil)), window.screen)
+    }
+
     private func makePanel() -> PopupPanel {
-        let hosting = SizeReportingHostingView(rootView: PanelView(model: model))
-        hosting.sizingOptions = [.intrinsicContentSize]
+        let hosting = NSHostingView(rootView: PanelView(model: model) { [weak self] height in
+            guard let self, self.panelContentHeight != height else { return }
+            self.panelContentHeight = height
+            self.schedulePanelResize()
+        })
+        hosting.sizingOptions = []
         hosting.autoresizingMask = [.width, .height]
-        hosting.onIntrinsicSizeChange = { [weak self] in self?.schedulePanelResize() }
-        hostingView = hosting
 
         let background = NSVisualEffectView()
         background.material = .popover
@@ -168,17 +166,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Resizes the panel to the SwiftUI ideal size, keeping its top edge pinned under the status item
     /// and the whole panel inside the visible frame of the status item's screen.
     private func syncPanelSize() {
-        guard let panel, let hostingView,
-              let buttonWindow = statusItem.button?.window, let button = statusItem.button,
-              let screen = buttonWindow.screen ?? NSScreen.main else { return }
-        let buttonRect = buttonWindow.convertToScreen(button.convert(button.bounds, to: nil))
+        guard let panel,
+              let anchor = statusButtonAnchor,
+              let screen = anchor.screen ?? NSScreen.main else { return }
+        let buttonRect = anchor.frame
         let visible = screen.visibleFrame
 
         let width = Theme.panelWidth
         let top = min(buttonRect.minY - Self.gap, visible.maxY - Self.screenMargin)
         let maxHeight = max(1, min(Theme.maxPanelHeight, top - visible.minY - Self.screenMargin))
-        if hostingView.rootView.maxHeight != maxHeight { hostingView.rootView.maxHeight = maxHeight }
-        let height = min(max(hostingView.intrinsicContentSize.height, 80), maxHeight)
+        let height = min(max(panelContentHeight, 80), maxHeight)
         var x = buttonRect.midX - width / 2
         x = min(max(x, visible.minX + Self.screenMargin), visible.maxX - width - Self.screenMargin)
 
@@ -192,8 +189,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         removeMonitors()
         clickMonitor = NSEvent.addGlobalMonitorForEvents(
             matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]
-        ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.closePanel() }
+        ) { [weak self] event in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                let point = event.window?.convertPoint(toScreen: event.locationInWindow)
+                    ?? event.locationInWindow
+                // The status button handles its own click on mouse-up. Closing on
+                // the same click's mouse-down would immediately reopen the panel.
+                if event.type == .leftMouseDown, self.statusButtonAnchor?.frame.contains(point) == true {
+                    return
+                }
+                self.closePanel()
+            }
         }
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard event.keyCode == 53 else { return event }  // Escape

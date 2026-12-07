@@ -83,6 +83,6 @@
 "Sound" = "Ses";
 "No earbuds paired" = "Kulaklık eşleştirilmemiş";
 "Opening the earbud controls…" = "Kulaklık kontrolleri açılıyor…";
-"Switching noise mode…" = "Gürültü modu değiştiriliyor…";
 "Earbuds didn’t confirm the change." = "Kulaklıklar değişikliği onaylamadı.";
 "Control connection timed out." = "Kontrol bağlantısı zaman aşımına uğradı.";
+"Earbuds didn’t confirm the equalizer change." = "Kulaklıklar ekolayzır değişikliğini onaylamadı.";

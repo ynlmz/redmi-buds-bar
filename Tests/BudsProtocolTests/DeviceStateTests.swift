@@ -42,6 +42,36 @@ final class DeviceStateTests: XCTestCase {
         XCTAssertEqual(state.transparencyStrength, .voice)
     }
 
+    func testLiteWaitsForActiveModeEvenAfterTargetNotification() {
+        var state = DeviceState()
+        state.apply(.runInfo(RunInfo(noiseMode: .noiseCancelling)), model: .buds6Lite)
+        for mode in [AmbientSoundMode.off, .transparency, .noiseCancelling] {
+            let before = state.noiseMode
+            var change = NoiseModeChange.idle
+            XCTAssertTrue(change.begin(mode, current: before))
+            state.apply(.config([.noiseModeChanged(mode: mode, strength: 0)]), model: .buds6Lite)
+            state.apply(.status([.noiseMode(mode)]), model: .buds6Lite)
+            XCTAssertEqual(state.noiseMode, before)
+            XCTAssertFalse(change.confirm(state.noiseMode))
+            state.apply(.runInfo(RunInfo(noiseMode: mode)), model: .buds6Lite)
+            XCTAssertEqual(state.noiseMode, mode)
+            XCTAssertTrue(change.confirm(state.noiseMode))
+        }
+    }
+
+    func testLiteCaseIndicatorFollowsBothChargingFlagsNotPositionBits() {
+        var state = DeviceState()
+        state.apply(.config([.earbudsPosition(EarbudsPositionFlags(rawValue: 0x0C))]), model: .buds6Lite)
+        let cases: [(UInt8, UInt8, Bool)] = [
+            (0x61, 0x63, false), (0xE1, 0x63, false), (0xE1, 0xFF, false), (0xE1, 0xE3, true),
+            (0xE4, 0xE4, true), (0x61, 0x63, false),
+        ]
+        for (left, right, inCase) in cases {
+            state.apply(.status([.battery(BatteryStatus(bytes: [left, right, 0xFF][...]))]), model: .buds6Lite)
+            XCTAssertEqual(state.bothEarbudsInCase(for: .buds6Lite), inCase)
+        }
+    }
+
     func testRunInfoPopulatesWearingDetection() {
         var state = DeviceState()
         state.apply(.runInfo(RunInfo(noiseMode: .transparency, wearingDetectionEnabled: true)))

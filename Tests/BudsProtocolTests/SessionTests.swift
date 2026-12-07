@@ -16,7 +16,7 @@ final class SessionTests: XCTestCase {
         XCTAssertEqual(session.begin(), [
             hex("fedcbac002000500ffffffffef"),
             hex("fedcbac009000501ffffffffef"),
-            hex("fedcbac0f3000502000b0007ef"),
+            hex("fedcbac0f30003020007ef"),
         ])
         let reply = session.receive(hex("fedcba00020007000004075f2cffef"))
         guard case .deviceInfo(let info)? = reply.events.first else { return XCTFail("expected device info") }
@@ -35,6 +35,29 @@ final class SessionTests: XCTestCase {
         XCTAssertEqual(session.receive(hex("fedcba000800020005ef")).events, [.commandAcknowledged(.anc)])
     }
 
+    func testLiteReadsBackThePresetOnlyAfterItsWriteIsAcknowledged() {
+        var session = BudsSession(model: .buds6Lite)
+        _ = session.begin()
+        XCTAssertEqual(session.send(.setEqualizerPreset(.treble)), [hex("fedcbac0f200050303000706ef")])
+        XCTAssertTrue(session.receive(hex("fedcba00f200020002ef")).outgoing.isEmpty)
+        XCTAssertEqual(session.receive(hex("fedcba00f200020003ef")).outgoing, [hex("fedcbac0f30003040007ef")])
+        XCTAssertEqual(session.receive(hex("fedcba00f30006000203000705ef")).events, [.config([.equalizerPreset(.bass)])])
+        XCTAssertEqual(session.receive(hex("fedcba00f30006000403000706ef")).events, [.equalizerReadback([.equalizerPreset(.treble)])])
+    }
+
+    func testLiteCustomCurvesWriteAfterCustomSlotAcknowledgement() {
+        for preset in [CustomEqualizerPreset.vocalClarity, .bassBoost] {
+            var session = BudsSession(model: .buds6Lite)
+            _ = session.begin()
+            XCTAssertEqual(session.send(.setCustomEqualizer(preset.curve)), [hex("fedcbac0f20005030300070aef")])
+            XCTAssertTrue(session.receive(hex("fedcba00f200020002ef")).outgoing.isEmpty)
+            let curveWrite = session.receive(hex("fedcba00f200020003ef")).outgoing
+            let expectedCurve = hex("fedcbac0f2002604") + preset.curve.encodePayload() + [0xEF]
+            XCTAssertEqual(curveWrite, [expectedCurve])
+            XCTAssertEqual(session.receive(hex("fedcba00f200020004ef")).outgoing, [hex("fedcbac0f300050500070037ef")])
+        }
+    }
+
     func testRejectedResponseNeverConfirmsConnectionOrANCSwitch() {
         var session = BudsSession(model: .buds6Lite)
         for rejected in ["fedcba000200020101ef", "fedcba000800020302ef"] {
@@ -44,19 +67,6 @@ final class SessionTests: XCTestCase {
             }
             XCTAssertEqual(reply.encode(), hex(rejected))
         }
-    }
-
-    func testLiteLevelChangesAreStoredAndApplied() {
-        var session = BudsSession(model: .buds6Lite)
-        _ = session.begin()
-        XCTAssertEqual(session.send(.setNoiseCancellingStrength(.deep)), [
-            hex("fedcbac0f200060304000b0102ef"),
-            hex("fedcbac008000404020401ef"),
-        ])
-        XCTAssertEqual(session.send(.setTransparencyStrength(.voice)), [
-            hex("fedcbac0f200060504000b0201ef"),
-            hex("fedcbac008000406020402ef"),
-        ])
     }
 
     /// Replays the captured handshake and checks every frame the phone sent.
