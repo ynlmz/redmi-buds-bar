@@ -10,17 +10,21 @@ APP_DIR="$ROOT/build/$APP_NAME.app"
 INSTALL_DIR="$HOME/Applications"
 
 cd "$ROOT"
-# Universal binary (Apple Silicon + Intel).
-BUILD_FLAGS=(-c release --arch arm64 --arch x86_64)
-swift build "${BUILD_FLAGS[@]}"
-BIN_PATH="$(swift build "${BUILD_FLAGS[@]}" --show-bin-path)/$APP_NAME"
+# Build each architecture with SwiftPM's native build system. The multi-arch
+# Xcode build system does not honor this package's per-target Swift 5 mode.
+ARM_FLAGS=(-c release --triple arm64-apple-macosx14.0)
+INTEL_FLAGS=(-c release --triple x86_64-apple-macosx14.0)
+swift build "${ARM_FLAGS[@]}"
+swift build "${INTEL_FLAGS[@]}"
+ARM_BIN_DIR="$(swift build "${ARM_FLAGS[@]}" --show-bin-path)"
+INTEL_BIN_DIR="$(swift build "${INTEL_FLAGS[@]}" --show-bin-path)"
 
 rm -rf "$APP_DIR"
 mkdir -p "$APP_DIR/Contents/MacOS" "$APP_DIR/Contents/Resources"
-cp "$BIN_PATH" "$APP_DIR/Contents/MacOS/$APP_NAME"
+lipo -create "$ARM_BIN_DIR/$APP_NAME" "$INTEL_BIN_DIR/$APP_NAME" -output "$APP_DIR/Contents/MacOS/$APP_NAME"
 
 # SwiftPM resource bundle (localized strings). Bundle.main resolves it from Contents/Resources.
-RESOURCE_BUNDLE="$(dirname "$BIN_PATH")/${APP_NAME}_${APP_NAME}.bundle"
+RESOURCE_BUNDLE="$ARM_BIN_DIR/${APP_NAME}_${APP_NAME}.bundle"
 if [ ! -d "$RESOURCE_BUNDLE" ]; then
     echo "error: resource bundle not found at $RESOURCE_BUNDLE" >&2
     exit 1
