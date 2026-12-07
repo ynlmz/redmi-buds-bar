@@ -1,28 +1,40 @@
-name: Build
+name: macOS CI
 
 on:
   push:
-    branches: [main]
-    tags: ["v*"]
+    branches: [main, lite-fix]
   pull_request:
     branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
-  build:
-    runs-on: macos-latest
-    permissions:
-      contents: write
+  package:
+    runs-on: macos-15-intel
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - name: Build
-        run: swift build
-      - name: Test
-        run: swift test
-      - name: Package release
-        if: startsWith(github.ref, 'refs/tags/v')
-        run: ./scripts/package-release.sh
-      - name: Publish release
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
-          files: dist/*.zip
+          persist-credentials: false
+      - name: Run Swift tests
+        run: swift test
+      - name: Build and verify the universal app
+        run: |
+          ./scripts/package-release.sh
+          app=build/RedmiBudsBar.app
+          archs=" $(lipo -archs "$app/Contents/MacOS/RedmiBudsBar") "
+          [[ "$archs" == *" arm64 "* && "$archs" == *" x86_64 "* ]]
+          codesign --verify --deep --strict "$app"
+          icon=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIconFile' "$app/Contents/Info.plist")
+          [[ "$icon" == AppIcon.icns ]]
+          cmp assets/AppIcon.icns "$app/Contents/Resources/$icon"
+          (cd dist && shasum -a 256 RedmiBudsBar-*.zip > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: RedmiBudsBar-macOS
+          path: |
+            dist/RedmiBudsBar-*.zip
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
