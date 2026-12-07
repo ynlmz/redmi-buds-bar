@@ -56,6 +56,7 @@ cat > "$APP_DIR/Contents/Info.plist" <<PLIST
     <array>
         <string>en</string>
         <string>es</string>
+        <string>tr</string>
     </array>
     <key>LSMinimumSystemVersion</key>
     <string>14.0</string>

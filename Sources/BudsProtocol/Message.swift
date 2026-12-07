@@ -83,6 +83,7 @@ public struct Message: Equatable, Sendable {
     public var opcode: Opcode
     public var sequence: UInt8
     public var payload: [UInt8]
+    public var status: UInt8 = 0
 
     public init(type: MessageType, opcode: Opcode, sequence: UInt8, payload: [UInt8] = []) {
         self.type = type
@@ -100,7 +101,7 @@ public struct Message: Equatable, Sendable {
         bytes.append(opcode.code)
         bytes.append(UInt8((length >> 8) & 0xFF))
         bytes.append(UInt8(length & 0xFF))
-        if !type.isRequest { bytes.append(0x00) }
+        if !type.isRequest { bytes.append(status) }
         bytes.append(sequence)
         bytes.append(contentsOf: payload)
         bytes.append(Message.trailer)
@@ -152,7 +153,9 @@ public struct FrameDecoder: Sendable {
             let bodyStart = Self.fixedPrefix + (type.isRequest ? 0 : 1)
             let sequence = buffer[bodyStart]
             let payload = Array(buffer[(bodyStart + 1)..<(total - 1)])
-            messages.append(Message(type: type, opcode: Opcode(code: buffer[4]), sequence: sequence, payload: payload))
+            var message = Message(type: type, opcode: Opcode(code: buffer[4]), sequence: sequence, payload: payload)
+            if !type.isRequest { message.status = buffer[Self.fixedPrefix] }
+            messages.append(message)
             buffer.removeFirst(total)
         }
         return messages

@@ -14,8 +14,8 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
-      - name: Check the Lite and existing handshake sessions
-        run: swift test --filter SessionTests
+      - name: Check wire frames, sessions and ANC confirmation
+        run: swift test --filter 'FrameCodecTests|CommandTests|SessionTests|NoiseModeChangeTests|BudsModelCapabilityTests|DeviceStateTests'
       - name: Package the universal app
         run: ./scripts/package-release.sh
       - name: Verify bundled binary and signature

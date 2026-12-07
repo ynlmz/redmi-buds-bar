@@ -16,7 +16,7 @@ final class SessionTests: XCTestCase {
         XCTAssertEqual(session.begin(), [
             hex("fedcbac002000500ffffffffef"),
             hex("fedcbac009000501ffffffffef"),
-            hex("fedcbac0f30003020007ef"),
+            hex("fedcbac0f3000502000b0007ef"),
         ])
         let reply = session.receive(hex("fedcba00020007000004075f2cffef"))
         guard case .deviceInfo(let info)? = reply.events.first else { return XCTFail("expected device info") }
@@ -33,6 +33,30 @@ final class SessionTests: XCTestCase {
         XCTAssertEqual(update.events, [.config([.noiseModeChanged(mode: .transparency, strength: 3)])])
         XCTAssertEqual(update.outgoing, [hex("fedcba00f40002004eef")])
         XCTAssertEqual(session.receive(hex("fedcba000800020005ef")).events, [.commandAcknowledged(.anc)])
+    }
+
+    func testRejectedResponseNeverConfirmsConnectionOrANCSwitch() {
+        var session = BudsSession(model: .buds6Lite)
+        for rejected in ["fedcba000200020101ef", "fedcba000800020302ef"] {
+            let output = session.receive(hex(rejected))
+            guard case .unhandled(let reply)? = output.events.first else {
+                return XCTFail("a rejected response must not report success")
+            }
+            XCTAssertEqual(reply.encode(), hex(rejected))
+        }
+    }
+
+    func testLiteLevelChangesAreStoredAndApplied() {
+        var session = BudsSession(model: .buds6Lite)
+        _ = session.begin()
+        XCTAssertEqual(session.send(.setNoiseCancellingStrength(.deep)), [
+            hex("fedcbac0f200060304000b0102ef"),
+            hex("fedcbac008000404020401ef"),
+        ])
+        XCTAssertEqual(session.send(.setTransparencyStrength(.voice)), [
+            hex("fedcbac0f200060504000b0201ef"),
+            hex("fedcbac008000406020402ef"),
+        ])
     }
 
     /// Replays the captured handshake and checks every frame the phone sent.

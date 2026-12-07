@@ -26,7 +26,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var hostingView: SizeReportingHostingView<PanelView>?
     private var clickMonitor: Any?
     private var keyMonitor: Any?
-    private var isClosing = false
+    private var resizeScheduled = false
 
     private static let gap: CGFloat = 4
     private static let screenMargin: CGFloat = 8
@@ -76,33 +76,37 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private var lowestBattery: Int? {
         let battery = model.state.battery
-        return [battery.left?.percent, battery.right?.percent].compactMap { $0 }.min()
+        let left = battery.left?.percent
+        let right = battery.right?.percent
+        if let left, let right { return min(left, right) }
+        return left ?? right
     }
 
     private func updateStatusItem() {
         guard let button = statusItem?.button else { return }
         let showBattery = UserDefaults.standard.object(forKey: "showBatteryInMenuBar") as? Bool ?? true
-        if showBattery, model.connection == .connected, let percent = lowestBattery {
-            button.title = " \(percent)%"
+        let title = if showBattery, model.connection == .connected, let percent = lowestBattery {
+            " \(percent)%"
         } else {
-            button.title = ""
+            ""
+        }
+        if button.title != title {
+            button.title = title
+            schedulePanelResize()
         }
     }
 
     // MARK: Panel
 
     @objc private func togglePanel() {
-        if panel?.isVisible == true, !isClosing { closePanel() } else { openPanel() }
+        if panel?.isVisible == true { closePanel() } else { openPanel() }
     }
 
     private func makePanel() -> PopupPanel {
         let hosting = SizeReportingHostingView(rootView: PanelView(model: model))
         hosting.sizingOptions = [.intrinsicContentSize]
         hosting.autoresizingMask = [.width, .height]
-        hosting.onIntrinsicSizeChange = { [weak self] in
-            // Deferred: the invalidation can happen in the middle of a layout pass.
-            DispatchQueue.main.async { self?.syncPanelSize() }
-        }
+        hosting.onIntrinsicSizeChange = { [weak self] in self?.schedulePanelResize() }
         hostingView = hosting
 
         let background = NSVisualEffectView()
@@ -133,64 +137,43 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard statusItem.button?.window != nil else { return }
         let panel = self.panel ?? makePanel()
         self.panel = panel
-        isClosing = false
         syncPanelSize()
-
-        let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-        let finalFrame = panel.frame
-        if !reduceMotion {
-            panel.alphaValue = 0
-            panel.setFrame(finalFrame.offsetBy(dx: 0, dy: 6), display: false)
-        } else {
-            panel.alphaValue = 1
-        }
         panel.orderFrontRegardless()
         panel.makeKey()
-        if !reduceMotion {
-            NSAnimationContext.runAnimationGroup { context in
-                context.duration = 0.18
-                context.timingFunction = CAMediaTimingFunction(name: .easeOut)
-                panel.animator().alphaValue = 1
-                panel.animator().setFrame(finalFrame, display: true)
-            }
-        }
+        // No window-frame animation: the panel remains anchored even if state updates on open.
         installMonitors()
     }
 
     private func closePanel() {
-        guard let panel, panel.isVisible, !isClosing else { return }
+        guard let panel, panel.isVisible else { return }
         removeMonitors()
-        guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else {
-            panel.orderOut(nil)
-            return
+        panel.orderOut(nil)
+    }
+
+    private func schedulePanelResize() {
+        guard !resizeScheduled, panel?.isVisible == true else { return }
+        resizeScheduled = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.resizeScheduled = false
+            if self.panel?.isVisible == true { self.syncPanelSize() }
         }
-        isClosing = true
-        NSAnimationContext.runAnimationGroup({ context in
-            context.duration = 0.12
-            context.timingFunction = CAMediaTimingFunction(name: .easeIn)
-            panel.animator().alphaValue = 0
-            panel.animator().setFrame(panel.frame.offsetBy(dx: 0, dy: 4), display: true)
-        }, completionHandler: { [weak self] in
-            MainActor.assumeIsolated {
-                guard let self, self.isClosing else { return }
-                self.isClosing = false
-                panel.orderOut(nil)
-            }
-        })
     }
 
     /// Resizes the panel to the SwiftUI ideal size, keeping its top edge pinned under the status item
     /// and the whole panel inside the visible frame of the status item's screen.
     private func syncPanelSize() {
-        guard let panel, let hostingView, !isClosing,
-              let buttonWindow = statusItem.button?.window, let button = statusItem.button else { return }
+        guard let panel, let hostingView,
+              let buttonWindow = statusItem.button?.window, let button = statusItem.button,
+              let screen = buttonWindow.screen ?? NSScreen.main else { return }
         let buttonRect = buttonWindow.convertToScreen(button.convert(button.bounds, to: nil))
-        let visible = (buttonWindow.screen ?? NSScreen.main)?.visibleFrame ?? .zero
+        let visible = screen.visibleFrame
 
         let width = Theme.panelWidth
-        let maxHeight = min(Theme.maxPanelHeight, visible.height - Self.screenMargin * 2)
-        let height = min(max(hostingView.intrinsicContentSize.height, 80), maxHeight)
         let top = min(buttonRect.minY - Self.gap, visible.maxY - Self.screenMargin)
+        let maxHeight = max(1, min(Theme.maxPanelHeight, top - visible.minY - Self.screenMargin))
+        if hostingView.rootView.maxHeight != maxHeight { hostingView.rootView.maxHeight = maxHeight }
+        let height = min(max(hostingView.intrinsicContentSize.height, 80), maxHeight)
         var x = buttonRect.midX - width / 2
         x = min(max(x, visible.minX + Self.screenMargin), visible.maxX - width - Self.screenMargin)
 

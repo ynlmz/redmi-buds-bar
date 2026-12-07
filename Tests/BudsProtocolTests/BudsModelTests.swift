@@ -136,9 +136,9 @@ final class BudsModelCapabilityTests: XCTestCase {
         XCTAssertFalse(model.supportsCustomEqualizer)
     }
 
-    func testBuds6LiteUsesCustomEqualizerOnly() {
+    func testBuds6LiteOffersFirmwarePresetsAndNoiseModes() {
         let model = BudsModel.resolve(name: "Redmi Buds 6 Lite")
-        XCTAssertTrue(model.equalizerPresets.isEmpty)
+        XCTAssertEqual(model.equalizerPresets, [.standard, .bass, .voice, .treble, .custom])
         XCTAssertTrue(model.supportsCustomEqualizer)
         XCTAssertTrue(model.hasEqualizer)
         XCTAssertEqual(model.ambientSoundModes, AmbientSoundMode.allCases)

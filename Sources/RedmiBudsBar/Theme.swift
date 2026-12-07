@@ -1,19 +1,17 @@
 import SwiftUI
 
 enum Theme {
-    /// Xiaomi-style orange, slightly desaturated. Used only for selected state.
-    static let accent = Color(red: 0.93, green: 0.48, blue: 0.20)
+    static let accent = Color.accentColor
     static let cornerRadius: CGFloat = 12
     static let panelCornerRadius: CGFloat = 14
-    static let panelWidth: CGFloat = 320
+    static let panelWidth: CGFloat = 354
     static let maxPanelHeight: CGFloat = 640
 
     /// Flat, low-contrast fill shared by cards and unselected controls.
     static let cardFill = Color.primary.opacity(0.05)
     static let controlFill = Color.primary.opacity(0.06)
     /// Subtle tint of the selected control (paired with an accent foreground).
-    static let selectedFill = accent.opacity(0.2)
-    static let hairline = Color.primary.opacity(0.12)
+    static let selectedFill = accent.opacity(0.15)
 
     /// Quick spring used for selection changes; no animation when Reduce Motion is on.
     static func select(_ reduceMotion: Bool) -> Animation? { reduceMotion ? nil : .snappy(duration: 0.25) }
@@ -52,6 +50,6 @@ struct PressScaleStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .scaleEffect(configuration.isPressed && !reduceMotion ? scale : 1)
-            .animation(.snappy(duration: 0.15), value: configuration.isPressed)
+            .animation(reduceMotion ? nil : .snappy(duration: 0.15), value: configuration.isPressed)
     }
 }

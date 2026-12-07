@@ -9,11 +9,12 @@ final class Localizer: @unchecked Sendable {
         case system
         case english = "en"
         case spanish = "es"
+        case turkish = "tr"
     }
 
     static let shared = Localizer()
     private static let defaultsKey = "appLanguage"
-    static let supported = ["en", "es"]
+    static let supported = Set(Choice.allCases.filter { $0 != .system }.map(\.rawValue))
 
     var choice: Choice {
         didSet {
@@ -34,7 +35,7 @@ final class Localizer: @unchecked Sendable {
     /// The language code actually in use (`en` or `es`).
     var resolvedLanguage: String {
         switch choice {
-        case .english, .spanish:
+        case .english, .spanish, .turkish:
             return choice.rawValue
         case .system:
             for identifier in Locale.preferredLanguages {

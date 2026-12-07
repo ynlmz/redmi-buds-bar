@@ -21,7 +21,7 @@ to a minimal set (battery and noise mode).
 | Redmi Buds 6 Pro | Untested (protocol shared with Gadgetbridge) |
 | Redmi Buds 6 | Untested (protocol shared with Gadgetbridge) |
 | Redmi Buds 6 Active | Untested (protocol shared with Gadgetbridge) |
-| Redmi Buds 6 Lite | Untested (protocol shared with Gadgetbridge) |
+| Redmi Buds 6 Lite | Control connection tested on hardware |
 | Redmi Buds 5 Pro | Untested (protocol shared with Gadgetbridge) |
 | Redmi Buds 4 Active | Untested (protocol shared with Gadgetbridge) |
 | Redmi Buds 3 Pro | Untested (protocol shared with Gadgetbridge) |
@@ -32,13 +32,14 @@ If you test another model, please open an issue with the result.
 
 ## Features
 
-- Battery rings for left, right and case, with a charging indicator
+- Battery levels for left, right and case, with a charging indicator
 - Noise mode (Off / Noise cancelling / Transparency) and level, where the model supports it
+- Press ⌘1 for noise cancelling, ⌘2 for transparency, or ⌘3 to turn both off while the Sound panel is open
 - Equalizer: the model's firmware presets, plus app-defined custom curves (Bass Boost+, ASMR, Vocal clarity,
   Night) on models with a custom equalizer
 - Find my earbuds (left / right), wearing detection and other toggles the earbuds report
 - Gesture configuration (tap actions, long-press cycle)
-- English / Spanish / System language, switchable live
+- English, Spanish, and Turkish, switchable live or matched to the system language
 - Optional low battery notification (below 15%)
 - Launch at login (enabled on first run)
 - A device picker in Settings when several REDMI Buds are paired
@@ -121,13 +122,13 @@ REDMI, Xiaomi and related names are trademarks of their respective owners. Use a
 
 RedmiBudsBar es una app de la barra de menús de macOS para auriculares Xiaomi **REDMI Buds**. Muestra la
 batería (izquierdo, derecho y estuche), cambia el modo de ruido y permite ajustar el ecualizador, los gestos y
-la función de buscar auriculares, según lo que soporte cada modelo. Solo se ha probado en dispositivos reales
-con REDMI Buds 8; los demás modelos usan el mismo protocolo que Gadgetbridge pero no se han probado.
+la función de buscar auriculares, según lo que soporte cada modelo. La conexión de control se ha probado en
+REDMI Buds 8 y Redmi Buds 6 Lite.
 
 - **Requisitos:** macOS 14 o superior (Apple Silicon o Intel); los auriculares deben estar vinculados y
   conectados al Mac.
 - **Instalación:** descarga el `.zip` desde Releases, muévelo a `/Applications` y, como la app tiene firma
   ad hoc, abre con clic derecho > **Abrir** o ejecuta
   `xattr -dr com.apple.quarantine /Applications/RedmiBudsBar.app`.
-- **Idioma:** English, Español o el del sistema, desde Ajustes dentro del panel.
+- **Idioma:** inglés, español, turco o el del sistema, desde Ajustes dentro del panel.
 - **Licencia:** AGPL-3.0-or-later. Proyecto no oficial, sin relación con Xiaomi.

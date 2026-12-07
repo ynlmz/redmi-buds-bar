@@ -45,7 +45,7 @@ public struct BudsSession: Sendable {
         if isLite {
             return builder.frames(.requestDeviceInfo)
                 + builder.frames(.requestRunInfo)
-                + builder.frames(.requestConfig([.equalizerPreset]))
+                + builder.frames(.requestConfig([.effectStrength, .equalizerPreset]))
         }
         let challenge = makeChallenge()
         let message = builder.message(.authChallenge, payload: [0x01] + challenge)
@@ -53,7 +53,17 @@ public struct BudsSession: Sendable {
     }
 
     public mutating func send(_ command: Command) -> [[UInt8]] {
-        builder.frames(command)
+        if isLite {
+            // The Lite stores level changes separately from applying the active mode.
+            switch command {
+            case .setNoiseCancellingStrength:
+                return builder.frames(command) + builder.frames(.setNoiseMode(.noiseCancelling))
+            case .setTransparencyStrength:
+                return builder.frames(command) + builder.frames(.setNoiseMode(.transparency))
+            default: break
+            }
+        }
+        return builder.frames(command)
     }
 
     public mutating func receive(_ bytes: [UInt8]) -> SessionOutput {
@@ -70,6 +80,10 @@ public struct BudsSession: Sendable {
     }
 
     private mutating func handle(_ message: Message, into output: inout SessionOutput) {
+        guard message.status == 0 else {
+            output.events.append(.unhandled(message))
+            return
+        }
         switch message.opcode {
         case .authChallenge:
             if !message.type.isRequest {

@@ -23,6 +23,7 @@ final class BudsViewModel {
     private(set) var selectedDeviceID: String?
     /// Earbud currently playing the locating sound, if any.
     private(set) var findingTarget: FindTarget?
+    private(set) var noiseModeChange = NoiseModeChange.idle
 
     static let selectedDeviceKey = "selectedDeviceAddress"
 
@@ -33,6 +34,7 @@ final class BudsViewModel {
     private var session = BudsSession()
     private var retryTimer: Timer?
     private var connectionTimeout: Task<Void, Never>?
+    private var noiseModeTimeout: Task<Void, Never>?
     private var connectNotification: IOBluetoothUserNotification?
     private var disconnectNotification: IOBluetoothUserNotification?
     private var observer: NotificationBridge?
@@ -61,6 +63,7 @@ final class BudsViewModel {
     func reconnect() {
         Log.app.info("Manual reconnect requested")
         transport.disconnect()
+        cancelNoiseModeChange()
         connection = .disconnected
         attemptConnection(force: true)
     }
@@ -70,6 +73,7 @@ final class BudsViewModel {
         guard id != selectedDeviceID else { return }
         UserDefaults.standard.set(id, forKey: Self.selectedDeviceKey)
         transport.disconnect()
+        cancelNoiseModeChange()
         if let notification = disconnectNotification { notification.unregister() }
         disconnectNotification = nil
         state = DeviceState()
@@ -96,6 +100,8 @@ final class BudsViewModel {
         Log.app.info("Bluetooth device disconnected notification")
         if let device = transport.device, !device.isConnected() {
             transport.disconnect()
+            connectionTimeout?.cancel()
+            cancelNoiseModeChange()
             connection = .disconnected
             findingTarget = nil
         }
@@ -104,7 +110,8 @@ final class BudsViewModel {
     private func attemptConnection(force: Bool) {
         guard connection != .connected, connection != .connecting else { return }
         let paired = RFCOMMTransport.pairedBuds()
-        pairedDevices = paired.map(\.candidate)
+        let candidates = paired.map(\.candidate)
+        if pairedDevices != candidates { pairedDevices = candidates }
         let preferred = UserDefaults.standard.string(forKey: Self.selectedDeviceKey)
         guard let choice = DeviceSelection.choose(from: pairedDevices, preferredID: preferred),
               let device = paired.first(where: { $0.candidate.id == choice.id })?.device else {
@@ -119,6 +126,7 @@ final class BudsViewModel {
             return
         }
         connection = .connecting
+        state = DeviceState()
         lastError = nil
         let model = BudsModel.resolve(name: deviceName).id
         session = BudsSession(model: model)
@@ -151,10 +159,12 @@ final class BudsViewModel {
             for event in output.events { apply(event) }
         case .closed:
             connectionTimeout?.cancel()
+            cancelNoiseModeChange()
             connection = .disconnected
             findingTarget = nil
         case .failed(let message):
             connectionTimeout?.cancel()
+            cancelNoiseModeChange()
             lastError = message
             connection = .disconnected
         }
@@ -181,7 +191,17 @@ final class BudsViewModel {
         case .deviceInfo, .runInfo:
             break
         }
-        state.apply(event)
+        let priorMode = state.noiseMode
+        var updated = state
+        updated.apply(event)
+        if state != updated { state = updated }
+        if noiseModeChange.pending != nil, noiseModeChange.confirm(updated.noiseMode) {
+            noiseModeTimeout?.cancel()
+        } else if noiseModeChange == .failed, updated.noiseMode != priorMode {
+            noiseModeChange = .idle
+        } else if case .commandAcknowledged(.anc) = event, noiseModeChange.pending != nil {
+            run(.requestRunInfo)
+        }
         if case .deviceInfo = event, connection == .connecting {
             connection = .connected
             connectionTimeout?.cancel()
@@ -192,8 +212,10 @@ final class BudsViewModel {
                 Log.protocolLog.info("Earbuds position flags: \(flags.rawValue, format: .hex)")
             }
         }
-        if case .status = event { checkLowBattery() }
-        if case .deviceInfo = event { checkLowBattery() }
+        switch event {
+        case .status, .deviceInfo: checkLowBattery()
+        default: break
+        }
     }
 
     // MARK: Low battery notification
@@ -242,8 +264,19 @@ final class BudsViewModel {
     // MARK: User actions (optimistic local update, then confirmation from the earbuds)
 
     func setNoiseMode(_ mode: AmbientSoundMode) {
-        state.noiseMode = mode
+        guard connection == .connected,
+              noiseModeChange.begin(mode, current: state.noiseMode) else { return }
         run(.setNoiseMode(mode))
+        noiseModeTimeout = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(3))
+            guard !Task.isCancelled, let self else { return }
+            self.noiseModeChange.expire()
+        }
+    }
+
+    private func cancelNoiseModeChange() {
+        noiseModeTimeout?.cancel()
+        noiseModeChange = .idle
     }
 
     func setNoiseCancellingStrength(_ value: NoiseCancellingStrength) {
@@ -325,16 +358,14 @@ final class BudsViewModel {
         }
     }
 
-    /// Reconnects when offline, otherwise requests a fresh snapshot.
-    func refreshOrReconnect() {
-        if connection == .connected { refresh() } else { reconnect() }
-    }
-
-    /// Requests a fresh snapshot, e.g. when the menu opens.
+    /// Refresh controls that can be displayed for the current device.
     func refresh() {
         run(.requestDeviceInfo)
         run(.requestRunInfo)
-        run(.requestConfig(ConfigCode.initialRequests))
+        let config: [ConfigCode] = budsModel.id == .buds6Lite
+            ? [.effectStrength, .gestures, .longGestures, .autoAnswer, .equalizerPreset, .equalizerCurve]
+            : ConfigCode.initialRequests
+        run(.requestConfig(config))
     }
 }
 

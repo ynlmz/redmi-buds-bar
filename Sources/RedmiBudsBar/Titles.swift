@@ -128,6 +128,7 @@ extension Localizer.Choice {
         case .system: tr("System")
         case .english: "English"
         case .spanish: "Espa\u{00F1}ol"
+        case .turkish: "Türkçe"
         }
     }
 }
