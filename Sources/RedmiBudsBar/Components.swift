@@ -79,12 +79,12 @@ struct Chip: View {
     var body: some View {
         Button(action: action) {
             Text(title)
-                .font(.caption.weight(.medium))
+                .font(.caption.weight(isSelected ? .semibold : .medium))
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 7)
-                .foregroundStyle(isSelected ? Theme.accent : Color.primary.opacity(0.85))
+                .foregroundStyle(isSelected ? Color.primary : Color.secondary)
                 .background {
                     ZStack {
                         Capsule().fill(Theme.controlFill)
@@ -117,12 +117,12 @@ struct SegmentedControl<T: Hashable>: View {
                     withAnimation(Theme.select(reduceMotion)) { onSelect(option) }
                 } label: {
                     Text(title(option))
-                        .font(.caption.weight(.medium))
+                        .font(.caption.weight(isSelected ? .semibold : .medium))
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 5)
-                        .foregroundStyle(isSelected ? Theme.accent : Color.primary.opacity(0.8))
+                        .foregroundStyle(isSelected ? Color.primary : Color.secondary)
                         .background {
                             if isSelected {
                                 RoundedRectangle(cornerRadius: 7, style: .continuous)

@@ -31,6 +31,7 @@ struct PanelView: View {
     @AppStorage("selectedPanelTab") private var storedTab = PanelTab.noise.rawValue
     @State private var showSettings = false
     private let localizer = Localizer.shared
+    private let contentInset: CGFloat = 14
 
     private var availableTabs: [PanelTab] {
         let caps = model.budsModel
@@ -52,10 +53,11 @@ struct PanelView: View {
             content
             ScrollView { content }
                 .scrollIndicators(.hidden)
-                .frame(height: maxHeight)
+                .frame(height: max(1, maxHeight - 2 * contentInset))
         }
+        .padding(.vertical, contentInset)
         .frame(width: Theme.panelWidth)
-        .frame(maxHeight: maxHeight)
+        .frame(maxHeight: maxHeight, alignment: .top)
         .environment(\.locale, localizer.locale)
     }
 
@@ -77,7 +79,7 @@ struct PanelView: View {
                 OfflineCard(model: model)
             }
         }
-        .padding(14)
+        .padding(.horizontal, contentInset)
     }
 
     @ViewBuilder private func tabContent(_ tab: PanelTab) -> some View {

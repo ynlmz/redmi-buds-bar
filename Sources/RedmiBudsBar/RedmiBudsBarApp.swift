@@ -82,6 +82,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return left ?? right
     }
 
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        if panel?.isVisible != true { openPanel() }
+        return false
+    }
+
     private func updateStatusItem() {
         guard let button = statusItem?.button else { return }
         let showBattery = UserDefaults.standard.object(forKey: "showBatteryInMenuBar") as? Bool ?? true
