@@ -79,3 +79,10 @@
 "Device" = "Dispositivo";
 "Find" = "Buscar";
 "Support for this model has not been tested on hardware." = "La compatibilidad con este modelo no se ha probado en dispositivos reales.";
+"Back" = "Volver";
+"Sound" = "Sonido";
+"No earbuds paired" = "Sin auriculares vinculados";
+"Opening the earbud controls…" = "Abriendo los controles de los auriculares…";
+"Earbuds didn’t confirm the change." = "Los auriculares no confirmaron el cambio.";
+"Control connection timed out." = "Se agotó el tiempo de espera de la conexión de control.";
+"Earbuds didn’t confirm the equalizer change." = "Los auriculares no confirmaron el cambio de ecualizador.";

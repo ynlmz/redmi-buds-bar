@@ -4,9 +4,10 @@ A macOS menu bar app for Xiaomi **REDMI Buds** earbuds. It shows battery levels 
 the noise mode, and exposes the settings your model supports: equalizer presets, custom equalizer curves,
 gestures, find my earbuds and more. It lives only in the menu bar (no Dock icon).
 
-![Screenshot](docs/screenshot.png)
+This is an unofficial fork of [ChristianVeneko/RedmiBudsBar](https://github.com/ChristianVeneko/redmi-buds-bar).
 
-<!-- Screenshot placeholder: add docs/screenshot.png -->
+<img src="assets/AppIcon.svg" alt="RedmiBudsBar app icon" width="96">
+<img src="docs/screenshot.png" alt="RedmiBudsBar connected to Redmi Buds 6 Lite, showing three noise modes and battery levels" width="354">
 
 ## Supported models
 
@@ -21,7 +22,7 @@ to a minimal set (battery and noise mode).
 | Redmi Buds 6 Pro | Untested (protocol shared with Gadgetbridge) |
 | Redmi Buds 6 | Untested (protocol shared with Gadgetbridge) |
 | Redmi Buds 6 Active | Untested (protocol shared with Gadgetbridge) |
-| Redmi Buds 6 Lite | Untested (protocol shared with Gadgetbridge) |
+| Redmi Buds 6 Lite | Connection, three noise modes, EQ preset and custom curve readback tested on hardware |
 | Redmi Buds 5 Pro | Untested (protocol shared with Gadgetbridge) |
 | Redmi Buds 4 Active | Untested (protocol shared with Gadgetbridge) |
 | Redmi Buds 3 Pro | Untested (protocol shared with Gadgetbridge) |
@@ -32,13 +33,14 @@ If you test another model, please open an issue with the result.
 
 ## Features
 
-- Battery rings for left, right and case, with a charging indicator
+- Battery levels for left, right and case, with a charging indicator
 - Noise mode (Off / Noise cancelling / Transparency) and level, where the model supports it
+- Press ⌘1 for noise cancelling, ⌘2 for transparency, or ⌘3 to turn both off while the Sound panel is open
 - Equalizer: the model's firmware presets, plus app-defined custom curves (Bass Boost+, ASMR, Vocal clarity,
   Night) on models with a custom equalizer
 - Find my earbuds (left / right), wearing detection and other toggles the earbuds report
 - Gesture configuration (tap actions, long-press cycle)
-- English / Spanish / System language, switchable live
+- English, Spanish, and Turkish, switchable live or matched to the system language
 - Optional low battery notification (below 15%)
 - Launch at login (enabled on first run)
 - A device picker in Settings when several REDMI Buds are paired
@@ -50,15 +52,12 @@ If you test another model, please open an issue with the result.
 
 ## Install from Releases
 
-1. Download `RedmiBudsBar-<version>.zip` from the Releases page and unzip it.
-2. Move `RedmiBudsBar.app` to `/Applications`.
-3. The app is ad-hoc signed, not notarized, so Gatekeeper blocks the first launch. Either right-click the app
-   and choose **Open**, or run:
-
-   ```sh
-   xattr -dr com.apple.quarantine /Applications/RedmiBudsBar.app
-   ```
-4. Allow Bluetooth access when macOS asks.
+1. Download `RedmiBudsBar-<version>.zip` and `SHA256SUMS.txt` from [this fork’s Releases](https://github.com/ynlmz/redmi-buds-bar/releases).
+2. Optional: verify the ZIP with `shasum -a 256 -c SHA256SUMS.txt` from the directory containing both files.
+3. Unzip the app and move `RedmiBudsBar.app` to `/Applications`.
+4. The preview is ad-hoc signed and not notarized by Apple. If macOS blocks it, follow Apple’s
+   [instructions to open an app from an unidentified developer](https://support.apple.com/guide/mac-help/mh40616/mac).
+5. Allow Bluetooth access when macOS asks.
 
 ## Build from source
 
@@ -121,13 +120,13 @@ REDMI, Xiaomi and related names are trademarks of their respective owners. Use a
 
 RedmiBudsBar es una app de la barra de menús de macOS para auriculares Xiaomi **REDMI Buds**. Muestra la
 batería (izquierdo, derecho y estuche), cambia el modo de ruido y permite ajustar el ecualizador, los gestos y
-la función de buscar auriculares, según lo que soporte cada modelo. Solo se ha probado en dispositivos reales
-con REDMI Buds 8; los demás modelos usan el mismo protocolo que Gadgetbridge pero no se han probado.
+la función de buscar auriculares, según lo que soporte cada modelo. La conexión de control se ha probado en
+REDMI Buds 8 y Redmi Buds 6 Lite.
 
 - **Requisitos:** macOS 14 o superior (Apple Silicon o Intel); los auriculares deben estar vinculados y
   conectados al Mac.
-- **Instalación:** descarga el `.zip` desde Releases, muévelo a `/Applications` y, como la app tiene firma
-  ad hoc, abre con clic derecho > **Abrir** o ejecuta
-  `xattr -dr com.apple.quarantine /Applications/RedmiBudsBar.app`.
-- **Idioma:** English, Español o el del sistema, desde Ajustes dentro del panel.
+- **Instalación:** descarga el `.zip` desde Releases y mueve la app a `/Applications`. La versión
+  preliminar tiene firma ad hoc y no está notarizada; si macOS la bloquea, sigue las
+  [instrucciones de Apple](https://support.apple.com/guide/mac-help/mh40616/mac).
+- **Idioma:** inglés, español, turco o el del sistema, desde Ajustes dentro del panel.
 - **Licencia:** AGPL-3.0-or-later. Proyecto no oficial, sin relación con Xiaomi.

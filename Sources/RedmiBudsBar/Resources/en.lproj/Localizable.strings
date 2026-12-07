@@ -79,3 +79,10 @@
 "Device" = "Device";
 "Find" = "Find";
 "Support for this model has not been tested on hardware." = "Support for this model has not been tested on hardware.";
+"Back" = "Back";
+"Sound" = "Sound";
+"No earbuds paired" = "No earbuds paired";
+"Opening the earbud controls…" = "Opening the earbud controls…";
+"Earbuds didn’t confirm the change." = "Earbuds didn’t confirm the change.";
+"Control connection timed out." = "Control connection timed out.";
+"Earbuds didn’t confirm the equalizer change." = "Earbuds didn’t confirm the equalizer change.";

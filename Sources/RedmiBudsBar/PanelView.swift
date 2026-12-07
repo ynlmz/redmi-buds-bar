@@ -1,9 +1,12 @@
 import BudsProtocol
 import SwiftUI
 
+// Use the property wrapper without requiring the newer SDK's SwiftUI macro plugin.
+private typealias ViewState<Value> = SwiftUI.State<Value>
+
 /// Sections of the connected panel, shown one at a time through the tab bar.
 enum PanelTab: String, CaseIterable {
-    case noise, equalizer, extras, gestures, settings
+    case noise, equalizer, extras, gestures
 
     var symbol: String {
         switch self {
@@ -11,27 +14,25 @@ enum PanelTab: String, CaseIterable {
         case .equalizer: "slider.vertical.3"
         case .extras: "sparkles"
         case .gestures: "hand.tap"
-        case .settings: "gearshape"
         }
     }
 
     var title: String {
         switch self {
-        case .noise: tr("Noise control")
+        case .noise: tr("Sound")
         case .equalizer: tr("Equalizer")
         case .extras: tr("Extras")
         case .gestures: tr("Gestures")
-        case .settings: tr("Settings")
         }
     }
 }
 
-/// Root of the menu bar panel. Its ideal size drives the size of the hosting window.
+/// Reports content height independently of the window's scroll viewport.
 struct PanelView: View {
-    @Bindable var model: BudsViewModel
+    let model: BudsViewModel
+    let onContentHeightChange: (CGFloat) -> Void
     @AppStorage("selectedPanelTab") private var storedTab = PanelTab.noise.rawValue
-    @State private var showSettings = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ViewState private var showSettings = false
     private let localizer = Localizer.shared
 
     private var availableTabs: [PanelTab] {
@@ -41,115 +42,77 @@ struct PanelView: View {
         if caps.hasEqualizer { tabs.append(.equalizer) }
         if ExtrasCard.hasContent(model) { tabs.append(.extras) }
         if caps.hasGestures, !model.state.gestures.isEmpty { tabs.append(.gestures) }
-        tabs.append(.settings)
         return tabs
     }
 
-    private var currentTab: PanelTab {
-        let tabs = availableTabs
-        if let stored = PanelTab(rawValue: storedTab), tabs.contains(stored) { return stored }
-        return tabs.first ?? .settings
+    private func currentTab(in tabs: [PanelTab]) -> PanelTab? {
+        let stored = PanelTab(rawValue: storedTab)
+        return tabs.first { $0 == stored } ?? tabs.first
     }
 
     var body: some View {
-        ViewThatFits(in: .vertical) {
+        ScrollView {
             content
-            ScrollView { content }
-                .scrollIndicators(.hidden)
-                .frame(height: Theme.maxPanelHeight)
+                .padding(14)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height.rounded(.up) } action: { height in
+                    onContentHeightChange(height)
+                }
         }
+        .scrollBounceBehavior(.basedOnSize)
         .frame(width: Theme.panelWidth)
-        .animation(reduceMotion ? nil : .smooth(duration: 0.3), value: model.connection)
         .environment(\.locale, localizer.locale)
-        .tint(Theme.accent)
     }
 
     private var content: some View {
         VStack(spacing: 12) {
-            HeaderView(model: model)
-            if model.connection == .connected {
-                let caps = model.budsModel
-                BatteryCard(battery: model.state.battery, position: model.state.position)
-                TabBar(tabs: availableTabs, selection: currentTab) { select($0) }
-                tabContent(currentTab)
-                if !caps.isTestedOnHardware {
-                    Text(tr("Support for this model has not been tested on hardware."))
-                        .font(.caption2).foregroundStyle(.secondary).multilineTextAlignment(.center)
+            HeaderView(model: model, showSettings: $showSettings)
+            if showSettings {
+                SettingsCard(model: model)
+            } else if model.connection == .connected {
+                let tabs = availableTabs
+                if let selection = currentTab(in: tabs) {
+                    if tabs.count > 1 {
+                        TabBar(tabs: tabs, selection: selection) { storedTab = $0.rawValue }
+                    }
+                    tabContent(selection)
                 }
+                BatteryCard(battery: model.state.battery,
+                            bothInCase: model.state.bothEarbudsInCase(for: model.budsModel.id))
             } else {
                 OfflineCard(model: model)
-                    .transition(.opacity.combined(with: .offset(y: 6)))
-                if showSettings {
-                    SettingsCard(model: model)
-                        .transition(.opacity.combined(with: .offset(y: 6)))
-                }
-            }
-            FooterView(isSettingsActive: model.connection == .connected ? currentTab == .settings : showSettings) {
-                toggleSettings()
             }
         }
-        .padding(12)
     }
 
     @ViewBuilder private func tabContent(_ tab: PanelTab) -> some View {
-        // A ZStack hosts the transition so the outgoing and incoming sections crossfade in place.
-        ZStack(alignment: .top) {
-            Group {
-                switch tab {
-                case .noise: NoiseCard(model: model)
-                case .equalizer: EqualizerCard(model: model)
-                case .extras: ExtrasCard(model: model)
-                case .gestures: GesturesCard(model: model)
-                case .settings: SettingsCard(model: model)
-                }
-            }
-            .id(tab)
-            .transition(.asymmetric(
-                insertion: .opacity.combined(with: .offset(y: reduceMotion ? 0 : 8)),
-                removal: .opacity))
-        }
-    }
-
-    private func select(_ tab: PanelTab) {
-        withAnimation(Theme.select(reduceMotion)) { storedTab = tab.rawValue }
-    }
-
-    private func toggleSettings() {
-        if model.connection == .connected {
-            if currentTab == .settings {
-                select(availableTabs.first ?? .settings)
-            } else {
-                select(.settings)
-            }
-        } else {
-            withAnimation(reduceMotion ? nil : .smooth(duration: 0.3)) { showSettings.toggle() }
+        switch tab {
+        case .noise: NoiseCard(model: model)
+        case .equalizer: EqualizerCard(model: model)
+        case .extras: ExtrasCard(model: model)
+        case .gestures: GesturesCard(model: model)
         }
     }
 }
 
-/// Icon tab bar with a sliding selection indicator.
+/// Labeled navigation keeps secondary features discoverable without a separate settings tab.
 struct TabBar: View {
     let tabs: [PanelTab]
     let selection: PanelTab
     let onSelect: (PanelTab) -> Void
-    @Namespace private var namespace
 
     var body: some View {
         HStack(spacing: 2) {
             ForEach(tabs, id: \.self) { tab in
                 let isSelected = tab == selection
                 Button { onSelect(tab) } label: {
-                    Image(systemName: tab.symbol)
-                        .font(.system(size: 14, weight: .medium))
-                        .foregroundStyle(isSelected ? Theme.accent : Color.secondary)
-                        .frame(maxWidth: .infinity, minHeight: 30)
-                        .background {
-                            if isSelected {
-                                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                    .fill(Theme.selectedFill)
-                                    .matchedGeometryEffect(id: "tabSelection", in: namespace)
-                            }
-                        }
+                    Label(tab.title, systemImage: tab.symbol)
+                        .font(.caption.weight(isSelected ? .semibold : .medium))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+                        .foregroundStyle(isSelected ? Color.primary : Color.secondary)
+                        .frame(maxWidth: .infinity, minHeight: 28)
+                        .background(isSelected ? Theme.selectedFill : .clear,
+                                    in: RoundedRectangle(cornerRadius: 7, style: .continuous))
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(PressScaleStyle(scale: 0.92))
@@ -165,6 +128,7 @@ struct TabBar: View {
 
 struct HeaderView: View {
     let model: BudsViewModel
+    @Binding var showSettings: Bool
 
     private var dotColor: Color {
         switch model.connection {
@@ -179,39 +143,48 @@ struct HeaderView: View {
         case .connected: tr("Connected")
         case .connecting: tr("Connecting...")
         case .disconnected: tr("Disconnected")
-        case .deviceNotFound: tr("No paired REDMI Buds found")
+        case .deviceNotFound: tr("No earbuds paired")
         }
     }
 
     var body: some View {
         HStack(spacing: 10) {
-            Image(systemName: "earbuds")
-                .font(.system(size: 17))
-                .foregroundStyle(.primary.opacity(0.8))
-                .frame(width: 36, height: 36)
-                .background(Theme.controlFill, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            Image(systemName: "headphones")
+                .font(.system(size: 18, weight: .medium))
+                .foregroundStyle(.primary)
+                .frame(width: 38, height: 38)
+                .background(Theme.selectedFill, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
             VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: model.state.name ?? model.deviceName).font(.headline)
-                HStack(spacing: 5) {
-                    StatusDot(color: dotColor, pulsing: model.connection == .connecting)
+                Text(verbatim: model.deviceName).font(.headline).lineLimit(1)
+                Label {
                     Text(statusText).font(.caption).foregroundStyle(.secondary)
-                        .contentTransition(.opacity)
+                } icon: {
+                    Circle().fill(dotColor).frame(width: 6, height: 6)
                 }
             }
             Spacer()
-            Button {
-                model.refreshOrReconnect()
-            } label: {
-                Image(systemName: "arrow.clockwise")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(.primary.opacity(0.8))
-                    .frame(width: 28, height: 28)
-                    .background(Theme.controlFill, in: Circle())
+            if model.connection == .connected && !showSettings {
+                action(tr("Refresh"), symbol: "arrow.clockwise") { model.refresh() }
             }
-            .buttonStyle(PressScaleStyle())
-            .help(model.connection == .connected ? tr("Refresh") : tr("Reconnect"))
+            action(showSettings ? tr("Back") : tr("Settings"),
+                   symbol: showSettings ? "chevron.backward" : "gearshape") {
+                showSettings.toggle()
+            }
         }
         .padding(.horizontal, 2)
+    }
+
+    private func action(_ title: String, symbol: String, perform: @escaping () -> Void) -> some View {
+        Button(action: perform) {
+            Image(systemName: symbol)
+                .font(.system(size: 13, weight: .medium))
+                .frame(width: 30, height: 30)
+                .background(Theme.controlFill, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(PressScaleStyle())
+        .accessibilityLabel(title)
+        .help(title)
     }
 }
 
@@ -220,20 +193,25 @@ struct OfflineCard: View {
 
     var body: some View {
         Card {
-            VStack(spacing: 8) {
-                Text(model.connection == .deviceNotFound
-                     ? tr("Pair your REDMI Buds in System Settings, then reconnect.")
-                     : tr("Open the case or connect the earbuds to this Mac."))
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-                if let error = model.lastError {
-                    Text(verbatim: error).font(.caption2).foregroundStyle(.red).multilineTextAlignment(.center)
+            VStack(spacing: 10) {
+                if model.connection == .connecting {
+                    ProgressView().controlSize(.small).accessibilityHidden(true)
+                    Text(tr("Opening the earbud controls…")).font(.callout).foregroundStyle(.secondary)
+                } else {
+                    Image(systemName: "headphones").font(.title2).foregroundStyle(.secondary)
+                    Text(model.connection == .deviceNotFound
+                         ? tr("Pair your REDMI Buds in System Settings, then reconnect.")
+                         : tr("Open the case or connect the earbuds to this Mac."))
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                    if let error = model.lastError {
+                        Text(verbatim: error).font(.caption).foregroundStyle(.secondary)
+                            .textSelection(.enabled)
+                    }
+                    Button(tr("Reconnect")) { model.reconnect() }
+                        .buttonStyle(.borderedProminent)
                 }
-                Button(tr("Reconnect")) { model.reconnect() }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                    .disabled(model.connection == .connecting)
             }
             .frame(maxWidth: .infinity)
         }
@@ -242,23 +220,17 @@ struct OfflineCard: View {
 
 struct BatteryCard: View {
     let battery: BatteryStatus
-    let position: EarbudsPositionFlags?
-
-    private var hint: String? {
-        if battery.case == nil { return tr("Case closed or not reported") }
-        if let position, position.leftInCase, position.rightInCase { return tr("Earbuds are in the case") }
-        return nil
-    }
+    let bothInCase: Bool
 
     var body: some View {
         Card(title: tr("Battery")) {
             HStack(alignment: .top, spacing: 8) {
-                BatteryRing(title: tr("Left"), level: battery.left)
-                BatteryRing(title: tr("Right"), level: battery.right)
-                BatteryRing(title: tr("Case"), level: battery.case)
+                BatteryGauge(title: tr("Left"), symbol: "earbud.left", level: battery.left)
+                BatteryGauge(title: tr("Right"), symbol: "earbud.right", level: battery.right)
+                BatteryGauge(title: tr("Case"), symbol: "battery.100", level: battery.case)
             }
-            if let hint {
-                Text(hint).font(.caption2).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .center)
+            if bothInCase {
+                Text(tr("Earbuds are in the case")).font(.caption2).foregroundStyle(.secondary)
             }
         }
     }
@@ -266,31 +238,42 @@ struct BatteryCard: View {
 
 struct NoiseCard: View {
     let model: BudsViewModel
-    @Namespace private var namespace
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let state = model.state
         let caps = model.budsModel
         Card(title: tr("Noise control")) {
-            HStack(spacing: 8) {
-                ForEach(model.budsModel.ambientSoundModes, id: \.self) { mode in
-                    ModeTile(title: mode.title, symbol: mode.symbol, isSelected: state.noiseMode == mode, namespace: namespace) {
-                        withAnimation(Theme.select(reduceMotion)) { model.setNoiseMode(mode) }
-                    }
+            HStack(spacing: 6) { modeButtons(caps.ambientSoundModes) }
+                .disabled(model.noiseModeChange.pending != nil)
+            if model.noiseModeChange == .failed {
+                Label(tr("Earbuds didn’t confirm the change."), systemImage: "exclamationmark.circle")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            if model.noiseModeChange.pending == nil {
+                if state.noiseMode == .noiseCancelling, !caps.noiseCancellingStrengths.isEmpty,
+                   let strength = state.noiseCancellingStrength {
+                    levelPicker(
+                        title: tr("Noise cancelling level"),
+                        options: options(caps.noiseCancellingStrengths, including: strength),
+                        selection: strength, label: \.title, set: model.setNoiseCancellingStrength)
+                }
+                if state.noiseMode == .transparency, !caps.transparencyStrengths.isEmpty,
+                   let strength = state.transparencyStrength {
+                    levelPicker(
+                        title: tr("Transparency type"), options: options(caps.transparencyStrengths, including: strength),
+                        selection: strength, label: \.title, set: model.setTransparencyStrength)
                 }
             }
-            if state.noiseMode != .transparency, let strength = state.noiseCancellingStrength {
-                levelPicker(
-                    title: tr("Noise cancelling level"),
-                    options: options(caps.noiseCancellingStrengths, including: strength),
-                    selection: strength, label: \.title, set: model.setNoiseCancellingStrength)
+        }
+    }
+
+    @ViewBuilder private func modeButtons(_ modes: [AmbientSoundMode]) -> some View {
+        ForEach(modes, id: \.self) { mode in
+            let key: KeyEquivalent = mode == .noiseCancelling ? "1" : mode == .transparency ? "2" : "3"
+            ModeTile(title: mode.title, symbol: mode.symbol, isSelected: model.state.noiseMode == mode) {
+                model.setNoiseMode(mode)
             }
-            if state.noiseMode == .transparency, let strength = state.transparencyStrength {
-                levelPicker(
-                    title: tr("Transparency type"), options: options(caps.transparencyStrengths, including: strength),
-                    selection: strength, label: \.title, set: model.setTransparencyStrength)
-            }
+            .keyboardShortcut(key, modifiers: .command)
         }
     }
 
@@ -311,28 +294,32 @@ struct NoiseCard: View {
 
 struct EqualizerCard: View {
     let model: BudsViewModel
-    @Namespace private var namespace
     private let columns = [GridItem(.adaptive(minimum: 88), spacing: 6)]
 
     var body: some View {
         let state = model.state
         let caps = model.budsModel
+        let active = model.activeCustomPreset
         Card(title: tr("Equalizer")) {
             LazyVGrid(columns: columns, spacing: 6) {
                 ForEach(caps.equalizerPresets.filter { $0 != .custom }, id: \.self) { preset in
-                    Chip(title: preset.title, isSelected: state.equalizerPreset == preset, namespace: namespace) {
-                        withAnimation(.snappy(duration: 0.25)) { model.setEqualizerPreset(preset) }
+                    Chip(title: preset.title, isSelected: state.equalizerPreset == preset) {
+                        model.setEqualizerPreset(preset)
                     }
                 }
                 if caps.supportsCustomEqualizer {
                     ForEach(CustomEqualizerPreset.allCases, id: \.self) { preset in
-                        Chip(title: preset.title, isSelected: model.activeCustomPreset == preset, namespace: namespace) {
-                            withAnimation(.snappy(duration: 0.25)) { model.applyCustomPreset(preset) }
+                        Chip(title: preset.title, isSelected: active == preset) {
+                            model.applyCustomPreset(preset)
                         }
                     }
                 }
             }
-            if let active = model.activeCustomPreset, active.suggestsNoiseCancelling, state.noiseMode != .noiseCancelling {
+            if model.equalizerChangeFailed {
+                Label(tr("Earbuds didn’t confirm the equalizer change."), systemImage: "exclamationmark.circle")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            if let active, active.suggestsNoiseCancelling, state.noiseMode != .noiseCancelling {
                 Button {
                     withAnimation { model.setNoiseMode(.noiseCancelling) }
                 } label: {
@@ -491,7 +478,7 @@ struct SettingsCard: View {
     let model: BudsViewModel
     @AppStorage("showBatteryInMenuBar") private var showBattery = true
     @AppStorage(BudsViewModel.lowBatteryDefaultsKey) private var lowBattery = true
-    @State private var launchAtLogin = LaunchAtLogin.isEnabled
+    @ViewState private var launchAtLogin = LaunchAtLogin.isEnabled
     @Bindable private var localizer = Localizer.shared
 
     var body: some View {
@@ -520,33 +507,16 @@ struct SettingsCard: View {
                 LaunchAtLogin.setEnabled(newValue)
                 launchAtLogin = LaunchAtLogin.isEnabled
             }
+            if model.connection == .connected && !model.budsModel.isTestedOnHardware
+                && model.budsModel.id != .buds6Lite {
+                Text(tr("Support for this model has not been tested on hardware."))
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Divider()
+            Button { NSApplication.shared.terminate(nil) } label: {
+                Label(tr("Quit"), systemImage: "power")
+            }
+            .keyboardShortcut("q")
         }
-    }
-}
-
-struct FooterView: View {
-    let isSettingsActive: Bool
-    let toggleSettings: () -> Void
-
-    var body: some View {
-        HStack(spacing: 8) {
-            footerButton(title: tr("Settings"), symbol: "gearshape", isActive: isSettingsActive, action: toggleSettings)
-            footerButton(title: tr("Quit"), symbol: "power", isActive: false) { NSApplication.shared.terminate(nil) }
-                .keyboardShortcut("q")
-        }
-    }
-
-    private func footerButton(title: String, symbol: String, isActive: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Label(title, systemImage: symbol)
-                .font(.callout)
-                .foregroundStyle(isActive ? Theme.accent : Color.primary.opacity(0.8))
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 8)
-                .background(isActive ? Theme.selectedFill : Color.clear, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 1))
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(PressScaleStyle(scale: 0.97))
     }
 }

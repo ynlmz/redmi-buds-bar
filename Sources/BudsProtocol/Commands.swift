@@ -23,9 +23,16 @@ public enum Command: Equatable, Sendable {
 /// Encodes commands into frames and owns the phone-side sequence counter.
 public struct CommandBuilder: Sendable {
     public private(set) var sequence: UInt8
+    private let requestType: MessageType
 
     public init(sequence: UInt8 = 0) {
         self.sequence = sequence
+        requestType = .phoneRequest
+    }
+
+    init(requestType: MessageType) {
+        sequence = 0
+        self.requestType = requestType
     }
 
     public mutating func nextSequence() -> UInt8 {
@@ -34,7 +41,7 @@ public struct CommandBuilder: Sendable {
     }
 
     public mutating func message(_ opcode: Opcode, payload: [UInt8]) -> Message {
-        Message(type: .phoneRequest, opcode: opcode, sequence: nextSequence(), payload: payload)
+        Message(type: requestType, opcode: opcode, sequence: nextSequence(), payload: payload)
     }
 
     /// Returns the concatenated frames for the command.
@@ -50,6 +57,10 @@ public struct CommandBuilder: Sendable {
         case .requestRunInfo:
             return [message(.getDeviceRunInfo, payload: [0xFF, 0xFF, 0xFF, 0xFF]).encode()]
         case .requestConfig(let codes):
+            // The Lite RCSP endpoint accepts multiple config IDs in one request.
+            if requestType == .earbudsRequest, !codes.isEmpty {
+                return [message(.getConfig, payload: codes.flatMap { [0x00, $0.rawValue] }).encode()]
+            }
             return codes.map { message(.getConfig, payload: [0x00, $0.rawValue]).encode() }
         case .setNoiseMode(let mode):
             return [message(.anc, payload: [0x02, 0x04, mode.rawValue]).encode()]

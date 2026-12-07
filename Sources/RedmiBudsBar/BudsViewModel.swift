@@ -23,6 +23,24 @@ final class BudsViewModel {
     private(set) var selectedDeviceID: String?
     /// Earbud currently playing the locating sound, if any.
     private(set) var findingTarget: FindTarget?
+    private(set) var noiseModeChange = NoiseModeChange.idle
+    private(set) var equalizerChangeFailed = false
+
+    private enum EqualizerChoice: Equatable {
+        case firmware(EqualizerPreset)
+        case curve(CustomEqualizerPreset)
+
+        func matches(_ state: DeviceState) -> Bool {
+            switch self {
+            case .firmware(let preset): state.equalizerPreset == preset
+            case .curve(let preset): state.equalizerPreset == .custom && state.equalizerCurve == preset.curve
+            }
+        }
+    }
+
+    private var pendingEqualizer: EqualizerChoice?
+    private var queuedEqualizer: EqualizerChoice?
+    private var equalizerReadback = DeviceState()
 
     static let selectedDeviceKey = "selectedDeviceAddress"
 
@@ -31,7 +49,11 @@ final class BudsViewModel {
 
     private let transport = RFCOMMTransport()
     private var session = BudsSession()
+    private var controlModel: BudsModel.Identifier = .generic
     private var retryTimer: Timer?
+    private var connectionTimeout: Task<Void, Never>?
+    private var noiseModeTimeout: Task<Void, Never>?
+    private var equalizerTimeout: Task<Void, Never>?
     private var connectNotification: IOBluetoothUserNotification?
     private var disconnectNotification: IOBluetoothUserNotification?
     private var observer: NotificationBridge?
@@ -60,7 +82,7 @@ final class BudsViewModel {
     func reconnect() {
         Log.app.info("Manual reconnect requested")
         transport.disconnect()
-        session = BudsSession()
+        resetControlChanges()
         connection = .disconnected
         attemptConnection(force: true)
     }
@@ -70,6 +92,7 @@ final class BudsViewModel {
         guard id != selectedDeviceID else { return }
         UserDefaults.standard.set(id, forKey: Self.selectedDeviceKey)
         transport.disconnect()
+        resetControlChanges()
         if let notification = disconnectNotification { notification.unregister() }
         disconnectNotification = nil
         state = DeviceState()
@@ -96,6 +119,8 @@ final class BudsViewModel {
         Log.app.info("Bluetooth device disconnected notification")
         if let device = transport.device, !device.isConnected() {
             transport.disconnect()
+            connectionTimeout?.cancel()
+            resetControlChanges()
             connection = .disconnected
             findingTarget = nil
         }
@@ -104,7 +129,8 @@ final class BudsViewModel {
     private func attemptConnection(force: Bool) {
         guard connection != .connected, connection != .connecting else { return }
         let paired = RFCOMMTransport.pairedBuds()
-        pairedDevices = paired.map(\.candidate)
+        let candidates = paired.map(\.candidate)
+        if pairedDevices != candidates { pairedDevices = candidates }
         let preferred = UserDefaults.standard.string(forKey: Self.selectedDeviceKey)
         guard let choice = DeviceSelection.choose(from: pairedDevices, preferredID: preferred),
               let device = paired.first(where: { $0.candidate.id == choice.id })?.device else {
@@ -119,9 +145,19 @@ final class BudsViewModel {
             return
         }
         connection = .connecting
+        state = DeviceState()
         lastError = nil
-        session = BudsSession()
-        transport.connect(to: device)
+        controlModel = BudsModel.resolve(name: deviceName).id
+        session = BudsSession(model: controlModel)
+        connectionTimeout?.cancel()
+        connectionTimeout = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(20))
+            guard !Task.isCancelled, let self, self.connection == .connecting else { return }
+            Log.transport.error("No control session response before timeout")
+            self.transport.disconnect()
+            self.handle(.failed(tr("Control connection timed out.")))
+        }
+        transport.connect(to: device, model: controlModel)
     }
 
     private func observeDisconnect(of device: IOBluetoothDevice) {
@@ -133,7 +169,7 @@ final class BudsViewModel {
     private func handle(_ event: RFCOMMTransport.Event) {
         switch event {
         case .opened:
-            // Connected at the transport level; the protocol handshake starts now.
+            // The control session is ready only after the earbuds respond.
             for frame in session.begin() { send(frame) }
         case .data(let bytes):
             Log.protocolLog.debug("RX \(bytes.hexString, privacy: .public)")
@@ -141,9 +177,13 @@ final class BudsViewModel {
             for frame in output.outgoing { send(frame) }
             for event in output.events { apply(event) }
         case .closed:
+            connectionTimeout?.cancel()
+            resetControlChanges()
             connection = .disconnected
             findingTarget = nil
         case .failed(let message):
+            connectionTimeout?.cancel()
+            resetControlChanges()
             lastError = message
             connection = .disconnected
         }
@@ -153,6 +193,7 @@ final class BudsViewModel {
         switch event {
         case .authenticated:
             connection = .connected
+            connectionTimeout?.cancel()
             Log.protocolLog.info("Authenticated")
         case .unhandled(let message):
             Log.protocolLog.notice("Unhandled frame: \(message.encode().hexString, privacy: .public)")
@@ -168,16 +209,65 @@ final class BudsViewModel {
             Log.protocolLog.debug("Command acknowledged: \(opcode.code)")
         case .deviceInfo, .runInfo:
             break
+        case .equalizerReadback:
+            break
         }
-        state.apply(event)
-        if case .deviceInfo = event, connection != .connected { connection = .connected }
+        let priorMode = state.noiseMode
+        let priorPosition = state.position
+        var updated = state
+        if case .equalizerReadback = event, let pendingEqualizer {
+            equalizerReadback.apply(event, model: controlModel)
+            if pendingEqualizer.matches(equalizerReadback) {
+                updated.equalizerPreset = equalizerReadback.equalizerPreset
+                if let curve = equalizerReadback.equalizerCurve { updated.equalizerCurve = curve }
+                equalizerTimeout?.cancel()
+                self.pendingEqualizer = nil
+                Log.protocolLog.info("Equalizer selection confirmed")
+            }
+        } else {
+            updated.apply(event, model: controlModel)
+            if pendingEqualizer != nil {
+                updated.equalizerPreset = state.equalizerPreset
+                updated.equalizerCurve = state.equalizerCurve
+            }
+        }
+        if state != updated { state = updated }
+        if case .equalizerReadback = event { sendQueuedEqualizer() }
+        if let mode = updated.noiseMode, mode != priorMode {
+            Log.protocolLog.info("Active noise mode \(mode.rawValue)")
+        }
+        if noiseModeChange.pending != nil, noiseModeChange.confirm(updated.noiseMode) {
+            noiseModeTimeout?.cancel()
+        } else if noiseModeChange == .failed, updated.noiseMode != priorMode {
+            noiseModeChange = .idle
+        } else if case .commandAcknowledged(.anc) = event, noiseModeChange.pending != nil {
+            run(.requestRunInfo)
+        }
+        if case .deviceInfo = event, connection == .connecting {
+            connection = .connected
+            connectionTimeout?.cancel()
+            Log.protocolLog.info("Device info received; control session connected")
+        }
         if case .config(let updates) = event {
+            if controlModel == .buds6Lite, noiseModeChange.pending == nil,
+               let notified = updates.reversed().lazy.compactMap({ update -> AmbientSoundMode? in
+                   if case .noiseModeChanged(let mode, _) = update { return mode }
+                   return nil
+               }).first, noiseModeChange.begin(notified, current: updated.noiseMode) {
+                verifyNoiseMode()
+                run(.requestRunInfo)
+            }
             for case .earbudsPosition(let flags) in updates {
+                if controlModel == .buds6Lite, flags != priorPosition {
+                    run(.requestDeviceInfo)
+                }
                 Log.protocolLog.info("Earbuds position flags: \(flags.rawValue, format: .hex)")
             }
         }
-        if case .status = event { checkLowBattery() }
-        if case .deviceInfo = event { checkLowBattery() }
+        switch event {
+        case .status, .deviceInfo: checkLowBattery()
+        default: break
+        }
     }
 
     // MARK: Low battery notification
@@ -226,8 +316,34 @@ final class BudsViewModel {
     // MARK: User actions (optimistic local update, then confirmation from the earbuds)
 
     func setNoiseMode(_ mode: AmbientSoundMode) {
-        state.noiseMode = mode
+        guard connection == .connected,
+              noiseModeChange.begin(mode, current: state.noiseMode) else { return }
+        verifyNoiseMode()
         run(.setNoiseMode(mode))
+    }
+
+    private func verifyNoiseMode() {
+        noiseModeTimeout?.cancel()
+        let reads = controlModel == .buds6Lite ? 11 : 0
+        noiseModeTimeout = Task { [weak self] in
+            for _ in 0..<reads {
+                try? await Task.sleep(for: .milliseconds(250))
+                guard !Task.isCancelled, let self, self.noiseModeChange.pending != nil else { return }
+                self.run(.requestRunInfo)
+            }
+            try? await Task.sleep(for: reads == 0 ? .seconds(3) : .milliseconds(250))
+            guard !Task.isCancelled, let self else { return }
+            self.noiseModeChange.expire()
+        }
+    }
+
+    private func resetControlChanges() {
+        noiseModeTimeout?.cancel()
+        noiseModeChange = .idle
+        equalizerTimeout?.cancel()
+        pendingEqualizer = nil
+        queuedEqualizer = nil
+        equalizerChangeFailed = false
     }
 
     func setNoiseCancellingStrength(_ value: NoiseCancellingStrength) {
@@ -241,8 +357,7 @@ final class BudsViewModel {
     }
 
     func setEqualizerPreset(_ value: EqualizerPreset) {
-        state.equalizerPreset = value
-        run(.setEqualizerPreset(value))
+        requestEqualizerChange(.firmware(value))
     }
 
     func setAdaptiveNoiseCancelling(_ on: Bool) {
@@ -283,13 +398,39 @@ final class BudsViewModel {
         run(.setAmbientSoundCycle(position: position, cycle: cycle))
     }
 
-    /// App-defined preset: switch the firmware to its custom slot, then write the curve.
-    /// The order (preset first, curve second) is an assumption; Gadgetbridge sends the two independently.
     func applyCustomPreset(_ preset: CustomEqualizerPreset) {
-        state.equalizerPreset = .custom
-        state.equalizerCurve = preset.curve
-        run(.setEqualizerPreset(.custom))
-        run(.setCustomEqualizer(preset.curve))
+        requestEqualizerChange(.curve(preset))
+    }
+
+    private func requestEqualizerChange(_ choice: EqualizerChoice) {
+        guard connection == .connected else { return }
+        if let pendingEqualizer {
+            // Finish the write/readback already on the wire, then apply the most recent click.
+            queuedEqualizer = choice == pendingEqualizer ? nil : choice
+            return
+        }
+        guard equalizerChangeFailed || !choice.matches(state) else { return }
+        pendingEqualizer = choice
+        equalizerReadback = DeviceState()
+        equalizerChangeFailed = false
+        equalizerTimeout = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(3))
+            guard !Task.isCancelled, let self else { return }
+            self.session.cancelEqualizerChange()
+            self.pendingEqualizer = nil
+            self.equalizerChangeFailed = true
+            self.sendQueuedEqualizer()
+        }
+        switch choice {
+        case .firmware(let preset): run(.setEqualizerPreset(preset))
+        case .curve(let preset): run(.setCustomEqualizer(preset.curve))
+        }
+    }
+
+    private func sendQueuedEqualizer() {
+        guard pendingEqualizer == nil, let next = queuedEqualizer else { return }
+        queuedEqualizer = nil
+        requestEqualizerChange(next)
     }
 
     /// The app-defined preset matching the curve currently active on the earbuds.
@@ -309,16 +450,14 @@ final class BudsViewModel {
         }
     }
 
-    /// Reconnects when offline, otherwise requests a fresh snapshot.
-    func refreshOrReconnect() {
-        if connection == .connected { refresh() } else { reconnect() }
-    }
-
-    /// Requests a fresh snapshot, e.g. when the menu opens.
+    /// Refresh controls that can be displayed for the current device.
     func refresh() {
         run(.requestDeviceInfo)
         run(.requestRunInfo)
-        run(.requestConfig(ConfigCode.initialRequests))
+        let config: [ConfigCode] = budsModel.id == .buds6Lite
+            ? [.gestures, .longGestures, .autoAnswer, .equalizerPreset, .equalizerCurve]
+            : ConfigCode.initialRequests
+        run(.requestConfig(config))
     }
 }
 

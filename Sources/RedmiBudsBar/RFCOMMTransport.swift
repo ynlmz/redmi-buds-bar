@@ -16,6 +16,9 @@ final class RFCOMMTransport: NSObject, IOBluetoothRFCOMMChannelDelegate {
     static let serviceUUID = "df21fe2c-2515-4fdb-8886-f12c4d67927c"
     static let serviceName = "miwear"
     static let fallbackChannelID: BluetoothRFCOMMChannelID = 28
+    private static let liteServiceUUID = "0000fd2d-0000-1000-8000-00805f9b34fb"
+    private var isLite = false
+    private var fallbackChannelID: BluetoothRFCOMMChannelID { isLite ? 29 : Self.fallbackChannelID }
 
     var onEvent: ((Event) -> Void)?
 
@@ -35,23 +38,24 @@ final class RFCOMMTransport: NSObject, IOBluetoothRFCOMMChannelDelegate {
         }
     }
 
-    func connect(to device: IOBluetoothDevice) {
+    func connect(to device: IOBluetoothDevice, model: BudsModel.Identifier) {
         guard !isOpening, channel == nil else { return }
         self.device = device
+        isLite = model == .buds6Lite
         isOpening = true
         Log.transport.info("Looking up SDP records for \(device.name ?? "?", privacy: .public)")
 
         let status = device.performSDPQuery(self)
         if status != kIOReturnSuccess {
-            Log.transport.error("SDP query failed to start (\(status)); using channel \(Self.fallbackChannelID)")
-            openChannel(Self.fallbackChannelID)
+            Log.transport.error("SDP query failed to start (\(status)); using channel \(self.fallbackChannelID)")
+            openChannel(fallbackChannelID)
             return
         }
         sdpTimeout?.invalidate()
         sdpTimeout = Timer.scheduledTimer(withTimeInterval: 8, repeats: false) { [weak self] _ in
             guard let self, self.isOpening, self.channel == nil else { return }
-            Log.transport.error("SDP query timed out; using channel \(Self.fallbackChannelID)")
-            self.openChannel(Self.fallbackChannelID)
+            Log.transport.error("SDP query timed out; using channel \(self.fallbackChannelID)")
+            self.openChannel(self.fallbackChannelID)
         }
     }
 
@@ -60,19 +64,18 @@ final class RFCOMMTransport: NSObject, IOBluetoothRFCOMMChannelDelegate {
     }
 
     private func handleSDPComplete(_ device: IOBluetoothDevice!, status: IOReturn) {
-        guard isOpening, channel == nil else { return }
+        guard isOpening, channel == nil, let device, device === self.device else { return }
         sdpTimeout?.invalidate()
-        var channelID = Self.fallbackChannelID
-        if status == kIOReturnSuccess, let id = Self.controlChannelID(in: device) {
-            channelID = id
-        } else {
-            Log.transport.error("SDP lookup yielded no control channel (status \(status)); using fallback")
+        let fallback = fallbackChannelID
+        let channelID = status == kIOReturnSuccess ? controlChannelID(in: device) : nil
+        if channelID == nil {
+            Log.transport.error("SDP lookup yielded no control channel (status \(status)); using channel \(fallback)")
         }
-        openChannel(channelID)
+        openChannel(channelID ?? fallback)
     }
 
-    private static func controlChannelID(in device: IOBluetoothDevice) -> BluetoothRFCOMMChannelID? {
-        let uuidBytes = UUID(uuidString: serviceUUID).map { u -> [UInt8] in
+    private func controlChannelID(in device: IOBluetoothDevice) -> BluetoothRFCOMMChannelID? {
+        let uuidBytes = UUID(uuidString: isLite ? Self.liteServiceUUID : Self.serviceUUID).map { u -> [UInt8] in
             withUnsafeBytes(of: u.uuid) { Array($0) }
         } ?? []
         let uuid = uuidBytes.withUnsafeBufferPointer {
@@ -82,7 +85,7 @@ final class RFCOMMTransport: NSObject, IOBluetoothRFCOMMChannelDelegate {
         for record in records {
             Log.transport.debug("SDP service: \(record.getServiceName() ?? "<unnamed>", privacy: .public)")
         }
-        let match = records.first { $0.getServiceName() == serviceName }
+        let match = (isLite ? nil : records.first { $0.getServiceName() == Self.serviceName })
             ?? records.first { $0.hasService(from: [uuid]) }
         guard let match else { return nil }
         var id: BluetoothRFCOMMChannelID = 0
@@ -132,7 +135,10 @@ final class RFCOMMTransport: NSObject, IOBluetoothRFCOMMChannelDelegate {
     // MARK: IOBluetoothRFCOMMChannelDelegate
 
     func rfcommChannelOpenComplete(_ rfcommChannel: IOBluetoothRFCOMMChannel!, status error: IOReturn) {
-        onMain { [self] in handleOpenComplete(status: error) }
+        DispatchQueue.main.async { [weak self] in
+            guard let self, let rfcommChannel, rfcommChannel === self.channel else { return }
+            self.handleOpenComplete(status: error)
+        }
     }
 
     private func handleOpenComplete(status error: IOReturn) {
@@ -150,11 +156,15 @@ final class RFCOMMTransport: NSObject, IOBluetoothRFCOMMChannelDelegate {
     func rfcommChannelData(_ rfcommChannel: IOBluetoothRFCOMMChannel!, data dataPointer: UnsafeMutableRawPointer!, length dataLength: Int) {
         // Copy now: the buffer is only valid during the callback.
         let bytes = [UInt8](UnsafeBufferPointer(start: dataPointer.assumingMemoryBound(to: UInt8.self), count: dataLength))
-        onMain { [self] in onEvent?(.data(bytes)) }
+        onMain { [self] in
+            guard let rfcommChannel, rfcommChannel === channel else { return }
+            onEvent?(.data(bytes))
+        }
     }
 
     func rfcommChannelClosed(_ rfcommChannel: IOBluetoothRFCOMMChannel!) {
         onMain { [self] in
+            guard let rfcommChannel, rfcommChannel === channel else { return }
             Log.transport.info("RFCOMM channel closed")
             channel = nil
             isOpening = false

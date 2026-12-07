@@ -10,22 +10,27 @@ APP_DIR="$ROOT/build/$APP_NAME.app"
 INSTALL_DIR="$HOME/Applications"
 
 cd "$ROOT"
-# Universal binary (Apple Silicon + Intel).
-BUILD_FLAGS=(-c release --arch arm64 --arch x86_64)
-swift build "${BUILD_FLAGS[@]}"
-BIN_PATH="$(swift build "${BUILD_FLAGS[@]}" --show-bin-path)/$APP_NAME"
+# Build each architecture with SwiftPM's native build system. The multi-arch
+# Xcode build system does not honor this package's per-target Swift 5 mode.
+ARM_FLAGS=(-c release --build-system native --triple arm64-apple-macosx14.0)
+INTEL_FLAGS=(-c release --build-system native --triple x86_64-apple-macosx14.0)
+swift build "${ARM_FLAGS[@]}"
+swift build "${INTEL_FLAGS[@]}"
+ARM_BIN_DIR="$(swift build "${ARM_FLAGS[@]}" --show-bin-path)"
+INTEL_BIN_DIR="$(swift build "${INTEL_FLAGS[@]}" --show-bin-path)"
 
 rm -rf "$APP_DIR"
 mkdir -p "$APP_DIR/Contents/MacOS" "$APP_DIR/Contents/Resources"
-cp "$BIN_PATH" "$APP_DIR/Contents/MacOS/$APP_NAME"
+lipo -create "$ARM_BIN_DIR/$APP_NAME" "$INTEL_BIN_DIR/$APP_NAME" -output "$APP_DIR/Contents/MacOS/$APP_NAME"
 
 # SwiftPM resource bundle (localized strings). Bundle.main resolves it from Contents/Resources.
-RESOURCE_BUNDLE="$(dirname "$BIN_PATH")/${APP_NAME}_${APP_NAME}.bundle"
+RESOURCE_BUNDLE="$ARM_BIN_DIR/${APP_NAME}_${APP_NAME}.bundle"
 if [ ! -d "$RESOURCE_BUNDLE" ]; then
     echo "error: resource bundle not found at $RESOURCE_BUNDLE" >&2
     exit 1
 fi
 cp -R "$RESOURCE_BUNDLE" "$APP_DIR/Contents/Resources/"
+cp "$ROOT/assets/AppIcon.icns" "$APP_DIR/Contents/Resources/"
 
 cat > "$APP_DIR/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
@@ -42,6 +47,8 @@ cat > "$APP_DIR/Contents/Info.plist" <<PLIST
     <string>$APP_NAME</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
+    <key>CFBundleIconFile</key>
+    <string>AppIcon.icns</string>
     <key>CFBundleShortVersionString</key>
     <string>$VERSION</string>
     <key>CFBundleVersion</key>
@@ -52,6 +59,7 @@ cat > "$APP_DIR/Contents/Info.plist" <<PLIST
     <array>
         <string>en</string>
         <string>es</string>
+        <string>tr</string>
     </array>
     <key>LSMinimumSystemVersion</key>
     <string>14.0</string>
