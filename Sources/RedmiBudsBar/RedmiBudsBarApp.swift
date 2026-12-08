@@ -17,6 +17,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var clickMonitor: Any?
     private var keyMonitor: Any?
     private var resizeScheduled = false
+    private var externalAnchor: NSRect?
+    private var launchPanelURL: URL?
+    static let showStatusIconKey = "showRedmiBudsBarIcon"
 
     private static let gap: CGFloat = 4
     private static let screenMargin: CGFloat = 8
@@ -48,6 +51,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             MainActor.assumeIsolated { self?.updateStatusItem() }
         }
         LaunchAtLogin.applyDefaultOnFirstRun()
+        if let url = launchPanelURL {
+            launchPanelURL = nil
+            handlePanelURL(url)
+        }
     }
 
     // MARK: Status item
@@ -78,7 +85,48 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return false
     }
 
+    func application(_ application: NSApplication, open urls: [URL]) {
+        guard let url = urls.last else { return }
+        if model == nil {
+            launchPanelURL = url
+        } else {
+            handlePanelURL(url)
+        }
+    }
+
+    private func handlePanelURL(_ url: URL) {
+        guard let parts = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              parts.scheme == "redmibudsbar", parts.host == "toggle-panel",
+              let query = parts.queryItems, query.count == 4,
+              let primary = NSScreen.screens.first else { return }
+        func value(_ name: String) -> CGFloat? {
+            guard let raw = query.first(where: { $0.name == name })?.value,
+                  let number = Double(raw), number.isFinite else { return nil }
+            return CGFloat(number)
+        }
+        guard let x = value("x"), let y = value("y"), let w = value("w"), let h = value("h"),
+              (1...256).contains(w), (1...128).contains(h) else { return }
+        // Hammerspoon measures from the top of the primary display, AppKit from its bottom.
+        let frame = NSRect(x: x, y: primary.frame.maxY - y - h, width: w, height: h)
+        guard screen(containing: frame) != nil else { return }
+        if panel?.isVisible == true {
+            closePanel()
+        } else {
+            externalAnchor = frame
+            openPanel()
+        }
+    }
+
+    private func screen(containing frame: NSRect) -> NSScreen? {
+        NSScreen.screens.first { $0.frame.contains(NSPoint(x: frame.midX, y: frame.midY)) }
+    }
+
     private func updateStatusItem() {
+        let showIcon = UserDefaults.standard.object(forKey: Self.showStatusIconKey) as? Bool ?? true
+        if statusItem.isVisible != showIcon {
+            statusItem.isVisible = showIcon
+            schedulePanelResize()
+        }
         guard let button = statusItem?.button else { return }
         let showBattery = UserDefaults.standard.object(forKey: "showBatteryInMenuBar") as? Bool ?? true
         let title = if showBattery, model.connection == .connected, let percent = lowestBattery {
@@ -99,8 +147,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private var statusButtonAnchor: (frame: NSRect, screen: NSScreen?)? {
-        guard let button = statusItem.button, let window = button.window else { return nil }
+        guard statusItem.isVisible, let button = statusItem.button, let window = button.window else { return nil }
         return (window.convertToScreen(button.convert(button.bounds, to: nil)), window.screen)
+    }
+
+    private var panelAnchor: (frame: NSRect, screen: NSScreen?)? {
+        if let frame = externalAnchor, let screen = screen(containing: frame) { return (frame, screen) }
+        if let anchor = statusButtonAnchor { return anchor }
+        // Finder can still reopen Settings when the app's own icon is hidden.
+        guard let screen = NSScreen.main else { return nil }
+        let frame = screen.visibleFrame
+        return (NSRect(x: frame.midX, y: frame.maxY, width: 0, height: 0), screen)
     }
 
     private func makePanel() -> PopupPanel {
@@ -137,7 +194,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func openPanel() {
-        guard statusItem.button?.window != nil else { return }
+        guard panelAnchor != nil else { return }
         let panel = self.panel ?? makePanel()
         self.panel = panel
         syncPanelSize()
@@ -151,6 +208,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard let panel, panel.isVisible else { return }
         removeMonitors()
         panel.orderOut(nil)
+        externalAnchor = nil
     }
 
     private func schedulePanelResize() {
@@ -167,7 +225,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// and the whole panel inside the visible frame of the status item's screen.
     private func syncPanelSize() {
         guard let panel,
-              let anchor = statusButtonAnchor,
+              let anchor = panelAnchor,
               let screen = anchor.screen ?? NSScreen.main else { return }
         let buttonRect = anchor.frame
         let visible = screen.visibleFrame
@@ -196,7 +254,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     ?? event.locationInWindow
                 // The status button handles its own click on mouse-up. Closing on
                 // the same click's mouse-down would immediately reopen the panel.
-                if event.type == .leftMouseDown, self.statusButtonAnchor?.frame.contains(point) == true {
+                if event.type == .leftMouseDown,
+                   (self.statusButtonAnchor?.frame.contains(point) == true
+                    || (!event.modifierFlags.contains(.option) && self.externalAnchor?.contains(point) == true)) {
                     return
                 }
                 self.closePanel()

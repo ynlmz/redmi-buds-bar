@@ -59,6 +59,34 @@ If you test another model, please open an issue with the result.
    [instructions to open an app from an unidentified developer](https://support.apple.com/guide/mac-help/mh40616/mac).
 5. Allow Bluetooth access when macOS asks.
 
+## Optional: Hammerspoon integration
+
+RedmiBudsBar still works on its own. To reuse another menu bar item, wire its
+click handler to the panel URL below. The URL toggles the existing panel; it
+does not change Bluetooth, noise, or EQ settings.
+
+Pass the item's rectangle in screen points, measured from the top-left of
+the primary display (secondary displays can have negative coordinates):
+
+```lua
+local function toggleBudsPanel(frame)
+    local app = "/Applications/RedmiBudsBar.app"
+    local url = ("redmibudsbar://toggle-panel?x=%d&y=%d&w=%d&h=%d"):format(
+        math.floor(frame.x), math.floor(frame.y), math.ceil(frame.w), math.ceil(frame.h))
+    local task = hs.task.new("/usr/bin/open", nil, { "-g", "-a", app, url })
+    if task then task:start() end
+end
+```
+
+Call this with the frame of your menu bar item. With `hs.menubar`, a menu
+attached via `setMenu` takes precedence over `setClickCallback`; if you want
+both, keep the existing menu on a separate hidden item and show it with
+`popupMenu`, for example on Option-click.
+
+Once the integration works, turn off **Settings → Show app icon in menu bar**
+to avoid a second icon. You can still reopen RedmiBudsBar from Finder to restore
+its icon. Leave this option on if you use the app on its own.
+
 ## Build from source
 
 Requires Xcode / the Swift 6 toolchain.

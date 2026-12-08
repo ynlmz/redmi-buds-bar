@@ -476,6 +476,7 @@ struct GesturesCard: View {
 
 struct SettingsCard: View {
     let model: BudsViewModel
+    @AppStorage(AppDelegate.showStatusIconKey) private var showStatusIcon = true
     @AppStorage("showBatteryInMenuBar") private var showBattery = true
     @AppStorage(BudsViewModel.lowBatteryDefaultsKey) private var lowBattery = true
     @ViewState private var launchAtLogin = LaunchAtLogin.isEnabled
@@ -501,7 +502,10 @@ struct SettingsCard: View {
                     options: Localizer.Choice.allCases, selection: localizer.choice, title: { $0.title },
                     onSelect: { localizer.choice = $0 })
             }
-            SettingToggle(title: tr("Show battery in menu bar"), isOn: showBattery) { showBattery = $0 }
+            SettingToggle(title: tr("Show app icon in menu bar"), isOn: showStatusIcon) { showStatusIcon = $0 }
+            if showStatusIcon {
+                SettingToggle(title: tr("Show battery in menu bar"), isOn: showBattery) { showBattery = $0 }
+            }
             SettingToggle(title: tr("Low battery notification (below 15%)"), isOn: lowBattery) { lowBattery = $0 }
             SettingToggle(title: tr("Launch at login"), isOn: launchAtLogin) { newValue in
                 LaunchAtLogin.setEnabled(newValue)
