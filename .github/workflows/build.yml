@@ -30,6 +30,8 @@ jobs:
           icon=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIconFile' "$app/Contents/Info.plist")
           [[ "$icon" == AppIcon.icns ]]
           cmp assets/AppIcon.icns "$app/Contents/Resources/$icon"
+          scheme=$(/usr/libexec/PlistBuddy -c 'Print CFBundleURLTypes:0:CFBundleURLSchemes:0' "$app/Contents/Info.plist")
+          [[ "$scheme" == redmibudsbar ]]
           (cd dist && shasum -a 256 RedmiBudsBar-*.zip > SHA256SUMS.txt)
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
