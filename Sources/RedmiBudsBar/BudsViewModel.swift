@@ -74,7 +74,7 @@ final class BudsViewModel {
     private var noiseModeTimeout: Task<Void, Never>?
     private var equalizerTimeout: Task<Void, Never>?
     private var connectNotification: IOBluetoothUserNotification?
-    private var disconnectNotification: IOBluetoothUserNotification?
+    private let disconnectWatch = DisconnectWatch()
     private var observer: NotificationBridge?
     private var lowBatteryMonitor = LowBatteryMonitor(threshold: 15)
 
@@ -84,8 +84,7 @@ final class BudsViewModel {
         }
         observer = NotificationBridge { [weak self] in
             onMain { self?.deviceDidConnect() }
-        } onDisconnect: { [weak self] in
-            onMain { self?.deviceDidDisconnect() }
+
         }
         connectNotification = IOBluetoothDevice.register(
             forConnectNotifications: observer, selector: #selector(NotificationBridge.deviceConnected(_:device:)))
@@ -117,8 +116,7 @@ final class BudsViewModel {
         resetReconnectWatch()
         transport.disconnect()
         resetControlChanges()
-        if let notification = disconnectNotification { notification.unregister() }
-        disconnectNotification = nil
+        disconnectWatch.clear()
         state = DeviceState()
         findingTarget = nil
         connection = .disconnected
@@ -134,8 +132,7 @@ final class BudsViewModel {
         }
         connectNotification?.unregister()
         connectNotification = nil
-        disconnectNotification?.unregister()
-        disconnectNotification = nil
+        disconnectWatch.clear()
     }
 
     private func resetReconnectWatch() {
@@ -209,12 +206,13 @@ final class BudsViewModel {
         let preferred = UserDefaults.standard.string(forKey: Self.selectedDeviceKey)
         guard let choice = DeviceSelection.choose(from: pairedDevices, preferredID: preferred),
               let device = paired.first(where: { $0.candidate.id == choice.id })?.device else {
+            disconnectWatch.clear()
             connection = .deviceNotFound
             return
         }
         selectedDeviceID = choice.id
         deviceName = device.name ?? deviceName
-        observeDisconnect(of: device)
+        observeDisconnect(of: device, id: choice.id)
         guard force || device.isConnected() else {
             connection = .disconnected
             return
@@ -235,10 +233,13 @@ final class BudsViewModel {
         transport.connect(to: device, model: controlModel)
     }
 
-    private func observeDisconnect(of device: IOBluetoothDevice) {
-        guard disconnectNotification == nil, let observer else { return }
-        disconnectNotification = device.register(
-            forDisconnectNotification: observer, selector: #selector(NotificationBridge.deviceDisconnected(_:device:)))
+    private func observeDisconnect(of device: IOBluetoothDevice, id: String) {
+        disconnectWatch.select(id, register: { callback in
+            let receiver = DisconnectReceiver { reported in onMain { callback(reported) } }
+            guard let token = device.register(forDisconnectNotification: receiver,
+                    selector: #selector(DisconnectReceiver.disconnected(_:device:))) else { return nil }
+            return { withExtendedLifetime(receiver) { token.unregister() } }
+        }, onDisconnect: { [weak self] in self?.deviceDidDisconnect() })
     }
 
     private func handle(_ event: RFCOMMTransport.Event) {
@@ -587,19 +588,22 @@ final class BudsViewModel {
 /// Objective-C target for IOBluetooth user notifications (selector based API).
 final class NotificationBridge: NSObject {
     private let onConnect: () -> Void
-    private let onDisconnect: () -> Void
 
-    init(onConnect: @escaping () -> Void, onDisconnect: @escaping () -> Void) {
+    init(onConnect: @escaping () -> Void) {
         self.onConnect = onConnect
-        self.onDisconnect = onDisconnect
     }
 
     @objc func deviceConnected(_ notification: IOBluetoothUserNotification, device: IOBluetoothDevice) {
         if BudsModel.isRedmiBuds(name: device.name) { onConnect() }
     }
 
-    @objc func deviceDisconnected(_ notification: IOBluetoothUserNotification, device: IOBluetoothDevice) {
-        if BudsModel.isRedmiBuds(name: device.name) { onDisconnect() }
+}
+
+private final class DisconnectReceiver: NSObject {
+    let callback: (String) -> Void
+    init(_ callback: @escaping (String) -> Void) { self.callback = callback }
+    @objc func disconnected(_ token: IOBluetoothUserNotification, device: IOBluetoothDevice) {
+        if let id = device.addressString ?? device.name { callback(id) }
     }
 }
 
