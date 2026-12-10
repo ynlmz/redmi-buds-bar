@@ -30,6 +30,7 @@ enum PanelTab: String, CaseIterable {
 /// Reports content height independently of the window's scroll viewport.
 struct PanelView: View {
     let model: BudsViewModel
+    let noiseShortcut: NoiseModeShortcut
     let onContentHeightChange: (CGFloat) -> Void
     @AppStorage("selectedPanelTab") private var storedTab = PanelTab.noise.rawValue
     @ViewState private var showSettings = false
@@ -67,7 +68,7 @@ struct PanelView: View {
         VStack(spacing: 12) {
             HeaderView(model: model, showSettings: $showSettings)
             if showSettings {
-                SettingsCard(model: model)
+                SettingsCard(model: model, noiseShortcut: noiseShortcut)
             } else if model.connection == .connected {
                 let tabs = availableTabs
                 if let selection = currentTab(in: tabs) {
@@ -476,6 +477,7 @@ struct GesturesCard: View {
 
 struct SettingsCard: View {
     let model: BudsViewModel
+    let noiseShortcut: NoiseModeShortcut
     @AppStorage(AppDelegate.showStatusIconKey) private var showStatusIcon = true
     @AppStorage("showBatteryInMenuBar") private var showBattery = true
     @AppStorage(BudsViewModel.lowBatteryDefaultsKey) private var lowBattery = true
@@ -516,6 +518,7 @@ struct SettingsCard: View {
                 Text(tr("Support for this model has not been tested on hardware."))
                     .font(.caption).foregroundStyle(.secondary)
             }
+            NoiseModeShortcutSetting(shortcut: noiseShortcut)
             Divider()
             Button { NSApplication.shared.terminate(nil) } label: {
                 Label(tr("Quit"), systemImage: "power")

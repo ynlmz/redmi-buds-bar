@@ -87,3 +87,22 @@
 "Control connection timed out." = "Kontrol bağlantısı zaman aşımına uğradı.";
 "Earbuds didn’t confirm the equalizer change." = "Kulaklıklar ekolayzır değişikliğini onaylamadı.";
 "Show app icon in menu bar" = "Menü çubuğunda uygulama simgesini göster";
+
+"Global noise mode shortcut" = "Genel gürültü modu kısayolu";
+"Press shortcut…" = "Kısayola bas…";
+"Record shortcut" = "Kısayolu kaydet";
+"Clear" = "Temizle";
+"Global shortcuts are unavailable." = "Genel kısayollar kullanılamıyor.";
+"That shortcut is unavailable. Try a different combination." = "Bu kısayol kullanılamıyor. Başka bir kombinasyon dene.";
+"Use Control, Option, or Command plus a character key." = "Control, Option veya Command ile bir karakter tuşuna bas.";
+"Earbuds disconnected" = "Kulaklıklar bağlı değil";
+"Noise mode shortcut unavailable" = "Gürültü modu kısayolu kullanılamıyor";
+"Noise mode change not confirmed" = "Gürültü modu değişikliği doğrulanamadı";
+
+"Switch between Noise Cancelling and Transparency." = "Gürültü engelleme ve şeffaflık arasında geçiş yap.";
+"Not set" = "Atanmadı";
+"Cancel" = "Vazgeç";
+"Change…" = "Değiştir…";
+"Clear noise mode shortcut" = "Gürültü modu kısayolunu temizle";
+"Change noise mode shortcut" = "Gürültü modu kısayolunu değiştir";
+"Current noise mode shortcut" = "Mevcut gürültü modu kısayolu";

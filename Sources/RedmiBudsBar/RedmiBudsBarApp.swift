@@ -16,6 +16,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var panelContentHeight: CGFloat = 200
     private var clickMonitor: Any?
     private var keyMonitor: Any?
+    private let noiseShortcut = NoiseModeShortcut()
+    private let shortcutFeedback = ShortcutFeedbackPanel()
+    private var appliedStatusIconVisibility: Bool?
     private var resizeScheduled = false
     private var externalAnchor: NSRect?
     private var launchPanelURL: URL?
@@ -35,6 +38,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         model = BudsViewModel()
+        model.shortcutFeedback = { [weak self] message in self?.shortcutFeedback.show(message) }
+        noiseShortcut.onPress = { [weak self] in self?.model.toggleNoiseModeFromShortcut() }
+        noiseShortcut.start()
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         if let button = statusItem.button {
             button.image = NSImage(systemSymbolName: Self.symbolName, accessibilityDescription: "REDMI Buds")
@@ -48,13 +54,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NotificationCenter.default.addObserver(
             forName: UserDefaults.didChangeNotification, object: nil, queue: .main
         ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.updateStatusItem() }
+            // Changing NSStatusItem visibility can itself post a defaults notification.
+            Task { @MainActor in self?.updateStatusItem() }
         }
         LaunchAtLogin.applyDefaultOnFirstRun()
         if let url = launchPanelURL {
             launchPanelURL = nil
             handlePanelURL(url)
         }
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        noiseShortcut.stop()
     }
 
     // MARK: Status item
@@ -123,9 +134,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func updateStatusItem() {
         let showIcon = UserDefaults.standard.object(forKey: Self.showStatusIconKey) as? Bool ?? true
-        if statusItem.isVisible != showIcon {
-            statusItem.isVisible = showIcon
-            schedulePanelResize()
+        if appliedStatusIconVisibility != showIcon {
+            appliedStatusIconVisibility = showIcon
+            if statusItem.isVisible != showIcon {
+                statusItem.isVisible = showIcon
+                schedulePanelResize()
+            }
         }
         guard let button = statusItem?.button else { return }
         let showBattery = UserDefaults.standard.object(forKey: "showBatteryInMenuBar") as? Bool ?? true
@@ -161,7 +175,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func makePanel() -> PopupPanel {
-        let hosting = NSHostingView(rootView: PanelView(model: model) { [weak self] height in
+        let hosting = NSHostingView(rootView: PanelView(model: model, noiseShortcut: noiseShortcut) { [weak self] height in
             guard let self, self.panelContentHeight != height else { return }
             self.panelContentHeight = height
             self.schedulePanelResize()
@@ -206,6 +220,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func closePanel() {
         guard let panel, panel.isVisible else { return }
+        noiseShortcut.cancelRecording()
         removeMonitors()
         panel.orderOut(nil)
         externalAnchor = nil
@@ -262,10 +277,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self.closePanel()
             }
         }
-        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            guard event.keyCode == 53 else { return event }  // Escape
-            MainActor.assumeIsolated { self?.closePanel() }
-            return nil
+        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp]) { [weak self] event in
+            let consumed = MainActor.assumeIsolated {
+                guard let self else { return false }
+                if event.type == .keyUp {
+                    self.noiseShortcut.releaseRecordingKey(event)
+                    return false
+                }
+                if self.noiseShortcut.capture(event) { return true }
+                guard event.keyCode == 53 else { return false }  // Escape
+                self.closePanel()
+                return true
+            }
+            return consumed ? nil : event
         }
     }
 

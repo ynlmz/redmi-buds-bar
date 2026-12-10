@@ -87,3 +87,22 @@
 "Control connection timed out." = "Control connection timed out.";
 "Earbuds didn’t confirm the equalizer change." = "Earbuds didn’t confirm the equalizer change.";
 "Show app icon in menu bar" = "Show app icon in menu bar";
+
+"Global noise mode shortcut" = "Global noise mode shortcut";
+"Press shortcut…" = "Press shortcut…";
+"Record shortcut" = "Record shortcut";
+"Clear" = "Clear";
+"Global shortcuts are unavailable." = "Global shortcuts are unavailable.";
+"That shortcut is unavailable. Try a different combination." = "That shortcut is unavailable. Try a different combination.";
+"Use Control, Option, or Command plus a character key." = "Use Control, Option, or Command plus a character key.";
+"Earbuds disconnected" = "Earbuds disconnected";
+"Noise mode shortcut unavailable" = "Noise mode shortcut unavailable";
+"Noise mode change not confirmed" = "Noise mode change not confirmed";
+
+"Switch between Noise Cancelling and Transparency." = "Switch between Noise Cancelling and Transparency.";
+"Not set" = "Not set";
+"Cancel" = "Cancel";
+"Change…" = "Change…";
+"Clear noise mode shortcut" = "Clear noise mode shortcut";
+"Change noise mode shortcut" = "Change noise mode shortcut";
+"Current noise mode shortcut" = "Current noise mode shortcut";

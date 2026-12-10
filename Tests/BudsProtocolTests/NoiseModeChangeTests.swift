@@ -14,6 +14,15 @@ final class NoiseModeChangeTests: XCTestCase {
         XCTAssertEqual(change, .idle)
     }
 
+    func testGlobalShortcutAlternatesWithoutCyclingThroughOff() {
+        let modes = AmbientSoundMode.allCases
+        XCTAssertEqual(NoiseModeChange.shortcutTarget(current: .off, supported: modes), .noiseCancelling)
+        XCTAssertEqual(NoiseModeChange.shortcutTarget(current: .noiseCancelling, supported: modes), .transparency)
+        XCTAssertEqual(NoiseModeChange.shortcutTarget(current: .transparency, supported: modes), .noiseCancelling)
+        XCTAssertNil(NoiseModeChange.shortcutTarget(current: nil, supported: modes))
+        XCTAssertNil(NoiseModeChange.shortcutTarget(current: .off, supported: [.off, .noiseCancelling]))
+    }
+
     func testTimeoutAllowsRetryWithoutAcceptingStaleReport() {
         var change = NoiseModeChange.idle
         XCTAssertFalse(change.begin(.off, current: .off))

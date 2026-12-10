@@ -36,6 +36,7 @@ If you test another model, please open an issue with the result.
 - Battery levels for left, right and case, with a charging indicator
 - Noise mode (Off / Noise cancelling / Transparency) and level, where the model supports it
 - Press ⌘1 for noise cancelling, ⌘2 for transparency, or ⌘3 to turn both off while the Sound panel is open
+- [Optional global shortcut](#optional-global-keyboard-shortcut) to toggle Noise Cancelling and Transparency
 - Equalizer: the model's firmware presets, plus app-defined custom curves (Bass Boost+, ASMR, Vocal clarity,
   Night) on models with a custom equalizer
 - Find my earbuds (left / right), wearing detection and other toggles the earbuds report
@@ -58,6 +59,18 @@ If you test another model, please open an issue with the result.
 4. The preview is ad-hoc signed and not notarized by Apple. If macOS blocks it, follow Apple’s
    [instructions to open an app from an unidentified developer](https://support.apple.com/guide/mac-help/mh40616/mac).
 5. Allow Bluetooth access when macOS asks.
+
+## Optional: Global keyboard shortcut
+
+The shortcut is off by default. Go to **Settings → Global noise mode shortcut** and choose
+**Record shortcut**, then press a character key with Control, Option, or Command (Shift is
+optional). Use **Change…** to record a new combination, **Clear** to remove it, or
+**Cancel** / Escape to keep the previous one.
+
+While the app is running and the earbuds are connected, the shortcut toggles Noise Cancelling
+and Transparency on models that support both, even with the panel closed or menu bar icon hidden.
+If the current mode is Off, the first press switches to Noise Cancelling. A brief confirmation
+appears after the earbuds report the new mode.
 
 ## Optional: Hammerspoon integration
 

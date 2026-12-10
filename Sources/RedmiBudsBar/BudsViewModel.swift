@@ -24,6 +24,8 @@ final class BudsViewModel {
     /// Earbud currently playing the locating sound, if any.
     private(set) var findingTarget: FindTarget?
     private(set) var noiseModeChange = NoiseModeChange.idle
+    private var shortcutChangePending = false
+    var shortcutFeedback: ((String) -> Void)?
     private(set) var equalizerChangeFailed = false
 
     private enum EqualizerChoice: Equatable {
@@ -238,6 +240,10 @@ final class BudsViewModel {
         }
         if noiseModeChange.pending != nil, noiseModeChange.confirm(updated.noiseMode) {
             noiseModeTimeout?.cancel()
+            if shortcutChangePending {
+                shortcutChangePending = false
+                if let mode = updated.noiseMode { shortcutFeedback?(mode.title) }
+            }
         } else if noiseModeChange == .failed, updated.noiseMode != priorMode {
             noiseModeChange = .idle
         } else if case .commandAcknowledged(.anc) = event, noiseModeChange.pending != nil {
@@ -322,6 +328,18 @@ final class BudsViewModel {
         run(.setNoiseMode(mode))
     }
 
+    func toggleNoiseModeFromShortcut() {
+        guard connection == .connected else { shortcutFeedback?(tr("Earbuds disconnected")); return }
+        guard noiseModeChange.pending == nil else { return }
+        guard let target = NoiseModeChange.shortcutTarget(current: state.noiseMode,
+                                                          supported: budsModel.ambientSoundModes) else {
+            shortcutFeedback?(tr("Noise mode shortcut unavailable"))
+            return
+        }
+        shortcutChangePending = true
+        setNoiseMode(target)
+    }
+
     private func verifyNoiseMode() {
         noiseModeTimeout?.cancel()
         let reads = controlModel == .buds6Lite ? 11 : 0
@@ -334,12 +352,20 @@ final class BudsViewModel {
             try? await Task.sleep(for: reads == 0 ? .seconds(3) : .milliseconds(250))
             guard !Task.isCancelled, let self else { return }
             self.noiseModeChange.expire()
+            if self.shortcutChangePending {
+                self.shortcutChangePending = false
+                self.shortcutFeedback?(tr("Noise mode change not confirmed"))
+            }
         }
     }
 
     private func resetControlChanges() {
         noiseModeTimeout?.cancel()
         noiseModeChange = .idle
+        if shortcutChangePending {
+            shortcutChangePending = false
+            shortcutFeedback?(tr("Earbuds disconnected"))
+        }
         equalizerTimeout?.cancel()
         pendingEqualizer = nil
         queuedEqualizer = nil

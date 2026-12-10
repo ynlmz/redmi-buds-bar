@@ -87,3 +87,22 @@
 "Control connection timed out." = "Se agotó el tiempo de espera de la conexión de control.";
 "Earbuds didn’t confirm the equalizer change." = "Los auriculares no confirmaron el cambio de ecualizador.";
 "Show app icon in menu bar" = "Mostrar el icono de la app en la barra de menús";
+
+"Global noise mode shortcut" = "Atajo global del modo de ruido";
+"Press shortcut…" = "Pulsa el atajo…";
+"Record shortcut" = "Grabar atajo";
+"Clear" = "Borrar";
+"Global shortcuts are unavailable." = "Los atajos globales no están disponibles.";
+"That shortcut is unavailable. Try a different combination." = "Ese atajo no está disponible. Prueba otra combinación.";
+"Use Control, Option, or Command plus a character key." = "Usa Control, Opción o Comando más una tecla de carácter.";
+"Earbuds disconnected" = "Auriculares desconectados";
+"Noise mode shortcut unavailable" = "Atajo del modo de ruido no disponible";
+"Noise mode change not confirmed" = "No se confirmó el cambio del modo de ruido";
+
+"Switch between Noise Cancelling and Transparency." = "Cambia entre cancelación de ruido y transparencia.";
+"Not set" = "Sin asignar";
+"Cancel" = "Cancelar";
+"Change…" = "Cambiar…";
+"Clear noise mode shortcut" = "Borrar el atajo del modo de ruido";
+"Change noise mode shortcut" = "Cambiar el atajo del modo de ruido";
+"Current noise mode shortcut" = "Atajo actual del modo de ruido";
