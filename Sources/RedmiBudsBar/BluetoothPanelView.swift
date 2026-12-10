@@ -6,42 +6,34 @@ struct BluetoothPanelView: View {
     let model: BudsViewModel
     let onHeight: (CGFloat) -> Void
     @AppStorage(Blueutil.preferenceKey) private var experimentalPower = false
-    @State private var confirmOff = false
+    @State private var powerIntent = BluetoothPanelPowerIntent()
 
     var body: some View {
         let groups = BluetoothMenuDevice.groups(controller.devices)
+        let helperAvailable = experimentalPower && controller.helperAvailable
+        let powerState = BluetoothPanelPowerState(observed: controller.powered, available: helperAvailable,
+            powerPending: controller.powerControl.target != nil, devicePending: controller.requests.pending != nil)
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Text(tr("Bluetooth")).font(.title3.weight(.semibold))
                 Spacer()
-                Label(controller.powered.map { $0 ? tr("On") : tr("Off") } ?? tr("Unknown"),
-                      systemImage: "circle.fill")
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(controller.powered == true ? Color.green : Color.secondary)
-                    .padding(.horizontal, 8).padding(.vertical, 4)
-                    .background(.primary.opacity(0.06), in: Capsule())
-                if controller.powerControl.target != nil {
-                    ProgressView().controlSize(.small).accessibilityLabel(tr("Changing Bluetooth power…"))
-                } else if experimentalPower && controller.helperAvailable, let on = controller.powered {
-                    Button(on ? tr("Turn Off…") : tr("Turn On")) {
-                        if on { confirmOff = true } else { controller.changePower(true) }
-                    }.controlSize(.small).disabled(controller.requests.pending != nil || confirmOff)
+                BluetoothPanelPowerSwitch(state: powerState, confirmingOff: powerIntent.confirmsOff) { desired in
+                    if let requested = powerIntent.select(desired, state: powerState) { controller.changePower(requested) }
                 }
             }
-            if confirmOff {
+            if powerIntent.confirmsOff {
                 VStack(alignment: .leading, spacing: 7) {
                     Text(tr("Turning Bluetooth off disconnects all Bluetooth devices.")).font(.caption)
                     HStack {
                         Spacer()
-                        Button(tr("Cancel")) { confirmOff = false }
+                        Button(tr("Cancel")) { powerIntent.cancel() }
                         Button(tr("Turn Off"), role: .destructive) {
-                            confirmOff = false
-                            if controller.powered == true { controller.changePower(false) }
+                            if let requested = powerIntent.confirm(state: powerState) { controller.changePower(requested) }
                         }
                     }.controlSize(.small)
                 }.padding(8).background(.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 9))
             }
-            if experimentalPower && !controller.helperAvailable {
+            if experimentalPower && !helperAvailable {
                 Text(tr("Experimental power control requires blueutil. Use Bluetooth Settings instead."))
                     .font(.caption).foregroundStyle(.secondary)
             }
@@ -83,7 +75,8 @@ struct BluetoothPanelView: View {
         .padding(15)
         .onGeometryChange(for: CGFloat.self) { $0.size.height.rounded(.up) } action: { onHeight($0) }
         .environment(\.locale, Localizer.shared.locale)
-        .onChange(of: controller.powered) { _, _ in confirmOff = false }
+        .onChange(of: controller.powered) { _, _ in powerIntent.cancel() }
+        .onChange(of: helperAvailable) { _, available in if !available { powerIntent.cancel() } }
     }
 
     @State private var listHeight: CGFloat = 160
@@ -122,7 +115,7 @@ struct BluetoothPanelView: View {
                     controller.changeConnection(.init(id: device.id, connect: !device.connected))
                 }
                 .controlSize(.small)
-                .disabled(controller.powered != true || pending != nil || controller.powerControl.target != nil)
+                .disabled(controller.powered != true || pending != nil || controller.powerControl.target != nil || powerIntent.confirmsOff)
                 .accessibilityLabel(tr("%@ %@", device.connected ? tr("Disconnect") : tr("Connect"), device.name))
             }
         }.padding(.horizontal, 9).padding(.vertical, 7)

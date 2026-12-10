@@ -200,8 +200,6 @@
 "Unknown" = "Bilinmiyor";
 "Bluetooth Settings…" = "Bluetooth Ayarları…";
 "Changing Bluetooth power…" = "Bluetooth durumu değiştiriliyor…";
-"Turn Off…" = "Kapat…";
-"Turn On" = "Aç";
 "Turn Off" = "Kapat";
 "Turning Bluetooth off disconnects all Bluetooth devices." = "Bluetooth'u kapatmak tüm Bluetooth aygıtlarının bağlantısını keser.";
 "Experimental power control requires blueutil. Use Bluetooth Settings instead." = "Deneysel güç denetimi blueutil gerektirir. Bluetooth Ayarları’nı kullanın.";
@@ -215,3 +213,4 @@
 "Choose Bluetooth under Menu bar icon, then right-click the Bluetooth icon to open its panel." = "Menü çubuğu simgesi ayarında Bluetooth’u seçin, ardından paneli açmak için Bluetooth simgesine sağ tıklayın.";
 "Power controls require blueutil to be installed. Turning Bluetooth off disconnects all Bluetooth devices." = "Güç denetimi için blueutil kurulu olmalıdır. Bluetooth’u kapatmak tüm Bluetooth aygıtlarının bağlantısını keser.";
 "The Bluetooth Settings link is always available." = "Bluetooth Ayarları bağlantısı her zaman kullanılabilir.";
+"Bluetooth power" = "Bluetooth gücü";

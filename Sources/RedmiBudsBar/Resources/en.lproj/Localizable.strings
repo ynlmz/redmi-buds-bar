@@ -200,8 +200,6 @@
 "Unknown" = "Unknown";
 "Bluetooth Settings…" = "Bluetooth Settings…";
 "Changing Bluetooth power…" = "Changing Bluetooth power…";
-"Turn Off…" = "Turn Off…";
-"Turn On" = "Turn On";
 "Turn Off" = "Turn Off";
 "Turning Bluetooth off disconnects all Bluetooth devices." = "Turning Bluetooth off disconnects all Bluetooth devices.";
 "Experimental power control requires blueutil. Use Bluetooth Settings instead." = "Experimental power control requires blueutil. Use Bluetooth Settings instead.";
@@ -215,3 +213,4 @@
 "Choose Bluetooth under Menu bar icon, then right-click the Bluetooth icon to open its panel." = "Choose Bluetooth under Menu bar icon, then right-click the Bluetooth icon to open its panel.";
 "Power controls require blueutil to be installed. Turning Bluetooth off disconnects all Bluetooth devices." = "Power controls require blueutil to be installed. Turning Bluetooth off disconnects all Bluetooth devices.";
 "The Bluetooth Settings link is always available." = "The Bluetooth Settings link is always available.";
+"Bluetooth power" = "Bluetooth power";
