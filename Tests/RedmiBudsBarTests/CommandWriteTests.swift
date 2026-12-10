@@ -27,10 +27,10 @@ import BudsProtocol
     h.accept = false
     h.model.setAutoAnswer(true)
     #expect(h.frames.count == 1)
-    #expect(h.model.lastError != nil && h.model.state.autoAnswer == false)
+    #expect(h.model.commandError != nil && h.model.state.autoAnswer == false)
     h.accept = true
     h.model.setAutoAnswer(true)
-    #expect(h.frames.count == 3 && h.model.state.autoAnswer == false)
+    #expect(h.frames.count == 3 && h.model.commandError == nil && h.model.state.autoAnswer == false)
     h.receive(Message(type: .response, opcode: .getConfig, sequence: 1, payload: [3, 0, 3, 1]))
     #expect(h.model.state.autoAnswer == true)
 }

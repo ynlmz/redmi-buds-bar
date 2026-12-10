@@ -70,7 +70,7 @@ struct PanelView: View {
             if showSettings {
                 SettingsCard(model: model, noiseShortcut: noiseShortcut)
             } else if model.connection == .connected {
-                if let error = model.lastError {
+                if let error = model.commandError {
                     Text(verbatim: error).font(.caption).foregroundStyle(.secondary)
                 }
                 let tabs = availableTabs

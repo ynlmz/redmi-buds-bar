@@ -23,6 +23,7 @@ final class BudsViewModel {
     }
     private(set) var state = DeviceState()
     private(set) var lastError: String?
+    private(set) var commandError: String?
     private(set) var deviceName = "REDMI Buds"
     /// All paired REDMI Buds devices (the Settings picker appears when there is more than one).
     private(set) var pairedDevices: [DeviceCandidate] = []
@@ -346,7 +347,7 @@ final class BudsViewModel {
         Log.protocolLog.debug("TX \(frame.hexString, privacy: .public)")
         guard writeFrame(frame) else {
             Log.protocolLog.error("Dropped frame (channel not writable)")
-            lastError = tr("Could not send a command to the earbuds.")
+            commandError = tr("Could not send a command to the earbuds.")
             return false
         }
         return true
@@ -362,7 +363,7 @@ final class BudsViewModel {
 
     // A local write is not a device confirmation. Read just the changed setting once.
     private func change(_ command: Command, reading key: ConfigCode) {
-        if run(command) { run(.requestConfig([key])) }
+        if run(command) { commandError = nil; run(.requestConfig([key])) }
     }
 
     // MARK: User actions (device-reported state remains authoritative)
@@ -374,10 +375,11 @@ final class BudsViewModel {
             noiseModeChange.expire()
             if shortcutChangePending {
                 shortcutChangePending = false
-                shortcutFeedback?(lastError ?? tr("Noise mode change not confirmed"))
+                shortcutFeedback?(commandError ?? tr("Noise mode change not confirmed"))
             }
             return
         }
+        commandError = nil
         verifyNoiseMode()
     }
 
@@ -413,6 +415,7 @@ final class BudsViewModel {
     }
 
     private func resetControlChanges() {
+        commandError = nil
         noiseModeTimeout?.cancel()
         noiseModeChange = .idle
         if shortcutChangePending {
@@ -504,7 +507,7 @@ final class BudsViewModel {
         case .firmware(let preset): command = .setEqualizerPreset(preset)
         case .curve(let curve, _): command = .setCustomEqualizer(curve)
         }
-        if !run(command) { failEqualizerChange() }
+        if run(command) { commandError = nil } else { failEqualizerChange() }
     }
 
     private func failEqualizerChange() {
@@ -533,7 +536,7 @@ final class BudsViewModel {
     func toggleFind(_ target: FindTarget) {
         guard connection == .connected else { return }
         if findingTarget == target {
-            if run(.stopFindEarbuds) { findingTarget = nil }
+            if run(.stopFindEarbuds) { findingTarget = nil; commandError = nil }
         } else {
             // The first frame stops the previous target; track each accepted command individually.
             let frames = session.send(.startFindEarbuds(target))
@@ -541,6 +544,7 @@ final class BudsViewModel {
                 guard send(frame) else { return }
                 findingTarget = index == 0 ? nil : target
             }
+            commandError = nil
         }
     }
 
