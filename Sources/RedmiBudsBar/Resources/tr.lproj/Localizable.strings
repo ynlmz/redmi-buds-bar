@@ -210,7 +210,6 @@
 "Not connected" = "Bağlı değil";
 "L %d%%  ·  R %d%%" = "Sol %%%d  ·  Sağ %%%d";
 "Bluetooth power control" = "Bluetooth güç denetimi";
-"Experimental" = "Deneysel";
 "Bluetooth power control (experimental)" = "Bluetooth güç denetimi (deneysel)";
 "About Bluetooth power control" = "Bluetooth güç denetimi hakkında";
 "Choose Bluetooth under Menu bar icon, then right-click the Bluetooth icon to open its panel." = "Menü çubuğu simgesi ayarında Bluetooth’u seçin, ardından paneli açmak için Bluetooth simgesine sağ tıklayın.";

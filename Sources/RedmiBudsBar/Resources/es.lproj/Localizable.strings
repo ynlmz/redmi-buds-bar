@@ -210,7 +210,6 @@
 "Not connected" = "No conectado";
 "L %d%%  ·  R %d%%" = "I %d%%  ·  D %d%%";
 "Bluetooth power control" = "Control de Bluetooth";
-"Experimental" = "Experimental";
 "Bluetooth power control (experimental)" = "Control de Bluetooth (experimental)";
 "About Bluetooth power control" = "Acerca del control de Bluetooth";
 "Choose Bluetooth under Menu bar icon, then right-click the Bluetooth icon to open its panel." = "Elige Bluetooth en Icono de la barra de menús y haz clic derecho en el icono de Bluetooth para abrir su panel.";

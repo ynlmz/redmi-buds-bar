@@ -132,16 +132,43 @@ struct SegmentedControl<T: Hashable>: View {
     }
 }
 
+/// Keep setting labels on the card's left edge and native switches on the right.
+struct SettingSwitchRow<Accessory: View>: View {
+    let title: String
+    let accessibilityTitle: String
+    @Binding var isOn: Bool
+    @ViewBuilder let accessory: () -> Accessory
+
+    var body: some View {
+        HStack(spacing: 8) {
+            HStack(spacing: 3) {
+                Text(title)
+                    .font(.callout)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+                    .accessibilityHidden(true)
+                accessory()
+            }
+            Spacer(minLength: 8)
+            Toggle(accessibilityTitle, isOn: $isOn)
+                .labelsHidden()
+                .toggleStyle(.switch)
+                .tint(Theme.accent)
+                .controlSize(.small)
+                .accessibilityLabel(accessibilityTitle)
+        }
+        .frame(maxWidth: .infinity, minHeight: 24, alignment: .leading)
+    }
+}
+
 struct SettingToggle: View {
     let title: String
     let isOn: Bool
     let onChange: (Bool) -> Void
 
     var body: some View {
-        Toggle(title, isOn: Binding(get: { isOn }, set: onChange))
-            .toggleStyle(.switch)
-            .tint(Theme.accent)
-            .controlSize(.small)
-            .font(.callout)
+        SettingSwitchRow(title: title, accessibilityTitle: title, isOn: Binding(get: { isOn }, set: onChange)) {
+            EmptyView()
+        }
     }
 }
