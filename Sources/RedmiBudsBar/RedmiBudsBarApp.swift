@@ -1,4 +1,5 @@
 import AppKit
+import BudsProtocol
 import Observation
 import SwiftUI
 
@@ -19,6 +20,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let noiseShortcut = NoiseModeShortcut()
     private let shortcutFeedback = ShortcutFeedbackPanel()
     private var appliedStatusIconVisibility: Bool?
+    private let bluetoothStatus = NativeBluetoothStatus()
+    private var lastBluetoothStatus = MenuBarBluetoothStatus.off
+    private var renderedIconName: String?
+    private var bluetoothImages: [String: NSImage] = [:]
+    // Preserve the original Hammerspoon Bluetooth artwork size in every battery mode.
+    private static let bluetoothArtworkSize = NSSize(width: 24, height: 24)
     private var resizeScheduled = false
     private var externalAnchor: NSRect?
     private var launchPanelURL: URL?
@@ -43,12 +50,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         noiseShortcut.start()
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         if let button = statusItem.button {
-            button.image = NSImage(systemSymbolName: Self.symbolName, accessibilityDescription: "REDMI Buds")
             button.imagePosition = .imageLeading
             button.target = self
-            button.action = #selector(togglePanel)
+            button.action = #selector(statusItemClicked)
             button.sendAction(on: .leftMouseUp)
         }
+        bluetoothStatus.didChange = { [weak self] in self?.updateStatusItem() }
         updateStatusItem()
         observeModel()
         NotificationCenter.default.addObserver(
@@ -66,6 +73,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         noiseShortcut.stop()
+        bluetoothStatus.stop()
     }
 
     // MARK: Status item
@@ -142,6 +150,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
         guard let button = statusItem?.button else { return }
+        let style = MenuBarIconStyle.current
+        if showIcon && style == .bluetooth { bluetoothStatus.start() }
+        else { bluetoothStatus.stop() }
+        let description = updateStatusIcon(button, style: style)
+        if button.toolTip != description {
+            button.toolTip = description
+            button.setAccessibilityLabel(description)
+        }
+
         let showBattery = UserDefaults.standard.object(forKey: "showBatteryInMenuBar") as? Bool ?? true
         let title = if showBattery, model.connection == .connected, let percent = lowestBattery {
             " \(percent)%"
@@ -154,9 +171,99 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    private func updateStatusIcon(_ button: NSStatusBarButton, style: MenuBarIconStyle) -> String {
+        let status = bluetoothStatus.snapshot.status
+        let name: String
+        let description: String
+        if style == .bluetooth {
+            if status != .unavailable { lastBluetoothStatus = status }
+            switch lastBluetoothStatus {
+            case .off, .unavailable: name = "bluetooth_off"
+            case .on: name = "bluetooth_on"
+            case .connected: name = "bluetooth_connected"
+            }
+            switch status {
+            case .off: description = tr("Bluetooth is off")
+            case .on: description = tr("Bluetooth is on · No connected devices")
+            case .connected: description = tr("Bluetooth is on · Devices connected")
+            case .unavailable: description = tr("Bluetooth status unavailable")
+            }
+        } else {
+            name = Self.symbolName
+            description = "REDMI Buds"
+        }
+        if renderedIconName != name {
+            renderedIconName = name
+            let icon: NSImage?
+            switch style {
+            case .earbuds:
+                icon = NSImage(systemSymbolName: name, accessibilityDescription: description)
+            case .bluetooth:
+                // Use the original colored artwork at the Spoon's 24-point size.
+                if let cached = bluetoothImages[name] {
+                    icon = cached
+                } else if let url = Localizer.resourceBundle()?.url(forResource: name, withExtension: "png"),
+                          let image = NSImage(contentsOf: url) {
+                    image.size = Self.bluetoothArtworkSize
+                    image.isTemplate = false
+                    bluetoothImages[name] = image
+                    icon = image
+                } else {
+                    icon = NSImage(systemSymbolName: "bolt.horizontal.circle", accessibilityDescription: description)
+                }
+            }
+            button.image = icon
+            schedulePanelResize()
+        }
+        return description
+    }
+
+    @objc private func statusItemClicked(_ button: NSStatusBarButton) {
+        guard MenuBarIconStyle.current == .bluetooth else { togglePanel(); return }
+        let optionHeld = NSEvent.modifierFlags.contains(.option) ||
+            (NSApp.currentEvent?.modifierFlags.contains(.option) ?? false)
+        bluetoothStatus.refresh()
+        let snapshot = bluetoothStatus.snapshot
+        if snapshot.status.opensBudsPanel(optionHeld: optionHeld, hasConnectedBuds: snapshot.hasConnectedBuds) {
+            togglePanel()
+        } else {
+            closePanel()
+            showBluetoothDeviceMenu(from: button)
+        }
+    }
+
+    private func showBluetoothDeviceMenu(from button: NSStatusBarButton) {
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        let snapshot = bluetoothStatus.snapshot
+        let names = snapshot.devices.map { $0.name ?? tr("Unknown device") }
+        let unavailable = snapshot.status == .unavailable ? tr("Bluetooth status unavailable") : tr("No connected devices")
+        for title in names.isEmpty ? [unavailable] : names {
+            let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+            item.isEnabled = false
+            menu.addItem(item)
+        }
+        menu.addItem(.separator())
+        let refresh = NSMenuItem(title: tr("Refresh"), action: #selector(refreshBluetoothMenu), keyEquivalent: "")
+        refresh.target = self
+        menu.addItem(refresh)
+        // Keep the app and Settings reachable even when the buds aren't connected.
+        let open = NSMenuItem(title: tr("Open RedmiBudsBar"), action: #selector(openPanelFromBluetoothMenu), keyEquivalent: "")
+        open.target = self
+        menu.addItem(open)
+        let y = button.isFlipped ? button.bounds.maxY + 2 : button.bounds.minY - 2
+        menu.popUp(positioning: nil, at: NSPoint(x: button.bounds.minX, y: y), in: button)
+    }
+
+    @objc private func refreshBluetoothMenu() { bluetoothStatus.refresh() }
+    @objc private func openPanelFromBluetoothMenu() {
+        // Let AppKit finish dismissing the tracking menu before making the panel key.
+        DispatchQueue.main.async { [weak self] in self?.openPanel() }
+    }
+
     // MARK: Panel
 
-    @objc private func togglePanel() {
+    private func togglePanel() {
         if panel?.isVisible == true { closePanel() } else { openPanel() }
     }
 

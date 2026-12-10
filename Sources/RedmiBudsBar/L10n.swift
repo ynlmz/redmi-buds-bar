@@ -60,7 +60,7 @@ final class Localizer: @unchecked Sendable {
 
     /// The SwiftPM resource bundle is copied into `Contents/Resources` by `build-app.sh`.
     /// `Bundle.module` is only used as a development fallback (`swift run`), where it resolves to the build directory.
-    private static func resourceBundle() -> Bundle? {
+    static func resourceBundle() -> Bundle? {
         if let url = Bundle.main.url(forResource: "RedmiBudsBar_RedmiBudsBar", withExtension: "bundle"),
            let bundle = Bundle(url: url) {
             return bundle

@@ -169,3 +169,13 @@
 "Previous page" = "Página anterior";
 "Next page" = "Página siguiente";
 "%d of %d" = "%d de %d";
+"Menu bar icon" = "Icono de la barra de menús";
+"Earbuds" = "Auriculares";
+"Bluetooth" = "Bluetooth";
+"Bluetooth is off" = "Bluetooth está desactivado";
+"Bluetooth is on · No connected devices" = "Bluetooth activado · Sin dispositivos conectados";
+"Bluetooth is on · Devices connected" = "Bluetooth activado · Hay dispositivos conectados";
+"Bluetooth status unavailable" = "Estado de Bluetooth no disponible";
+"No connected devices" = "No hay dispositivos conectados";
+"Unknown device" = "Dispositivo desconocido";
+"Open RedmiBudsBar" = "Abrir RedmiBudsBar";

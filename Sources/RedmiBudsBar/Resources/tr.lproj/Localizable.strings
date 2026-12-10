@@ -169,3 +169,13 @@
 "Previous page" = "Önceki sayfa";
 "Next page" = "Sonraki sayfa";
 "%d of %d" = "%d / %d";
+"Menu bar icon" = "Menü çubuğu simgesi";
+"Earbuds" = "Kulaklık";
+"Bluetooth" = "Bluetooth";
+"Bluetooth is off" = "Bluetooth kapalı";
+"Bluetooth is on · No connected devices" = "Bluetooth açık · Bağlı aygıt yok";
+"Bluetooth is on · Devices connected" = "Bluetooth açık · Bağlı aygıt var";
+"Bluetooth status unavailable" = "Bluetooth durumu kullanılamıyor";
+"No connected devices" = "Bağlı aygıt yok";
+"Unknown device" = "Bilinmeyen aygıt";
+"Open RedmiBudsBar" = "RedmiBudsBar’ı aç";

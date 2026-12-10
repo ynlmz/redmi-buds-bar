@@ -104,6 +104,17 @@ Band centers are in Hz; gains are in dB.
 | Acoustic | Folk | +1 | +1 | 0 | 0 | 0 | +1 | +1 | 0 | 0 | −1 |
 | Electronic | Dance | +3 | +1 | 0 | +1 | +1 | +2 | +2 | +1 | +1 | +1 |
 
+## Choose a menu bar icon
+
+Open **Settings → Menu bar icon** and choose **Earbuds** or **Bluetooth**. The Bluetooth
+icon is gray and slashed when the radio is off, white when it is on, and green when a
+paired Bluetooth device is connected. Native Bluetooth mode does not need Hammerspoon
+or blueutil.
+
+Click the Bluetooth icon to open the buds panel while your REDMI Buds are connected.
+Option-click or click while the buds are disconnected to see the connected-device list.
+Choose **Open RedmiBudsBar** from that menu to reach the panel and Settings at any time.
+
 ## Optional: Hammerspoon integration
 
 RedmiBudsBar still works on its own. To reuse another menu bar item, wire its

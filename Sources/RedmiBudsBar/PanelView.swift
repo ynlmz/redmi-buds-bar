@@ -471,6 +471,7 @@ struct SettingsCard: View {
             AppLanguageSetting(localizer: .shared)
             SettingToggle(title: tr("Show app icon in menu bar"), isOn: showStatusIcon) { showStatusIcon = $0 }
             if showStatusIcon {
+                MenuBarIconSetting()
                 SettingToggle(title: tr("Show battery in menu bar"), isOn: showBattery) { showBattery = $0 }
             }
             SettingToggle(title: tr("Low battery notification (below 15%)"), isOn: lowBattery) { lowBattery = $0 }
