@@ -122,6 +122,11 @@ public struct BatteryStatus: Equatable, Sendable {
         self.case = `case`
     }
 
+    /// The charge that will run out first. Case charge is not earbud charge.
+    public var lowestEarbudPercent: Int? {
+        [left?.percent, right?.percent].compactMap { $0 }.filter { (0...100).contains($0) }.min()
+    }
+
     /// Wire order is left, right, case.
     init(bytes: ArraySlice<UInt8>) {
         let b = Array(bytes)

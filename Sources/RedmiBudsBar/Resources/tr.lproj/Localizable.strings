@@ -55,7 +55,9 @@
 "Regular" = "Normal";
 "Right" = "Sağ";
 "Settings" = "Ayarlar";
-"Show battery in menu bar" = "Menü çubuğunda pili göster";
+"Menu bar battery" = "Menü çubuğunda pil";
+"Thin ring" = "İnce halka";
+"Percentage" = "Yüzde";
 "Single tap" = "Tek dokunma";
 "Standard" = "Standart";
 "Stop" = "Durdur";
@@ -107,6 +109,7 @@
 "Clear noise mode shortcut" = "Gürültü modu kısayolunu temizle";
 "Change noise mode shortcut" = "Gürültü modu kısayolunu değiştir";
 "Current noise mode shortcut" = "Mevcut gürültü modu kısayolu";
+
 "Active preset" = "Etkin ön ayar";
 "Built-in presets" = "Yerleşik ön ayarlar";
 "Custom presets" = "Özel ön ayarlar";
@@ -179,3 +182,6 @@
 "No connected devices" = "Bağlı aygıt yok";
 "Unknown device" = "Bilinmeyen aygıt";
 "Open RedmiBudsBar" = "RedmiBudsBar’ı aç";
+"Shows the lower earbud charge." = "Şarjı daha düşük olan kulaklığın seviyesini gösterir.";
+"%@, Earbuds battery %@" = "%@, kulaklık pili %@";
+"%@: %@" = "%@: %@";

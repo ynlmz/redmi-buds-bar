@@ -23,6 +23,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let bluetoothStatus = NativeBluetoothStatus()
     private var lastBluetoothStatus = MenuBarBluetoothStatus.off
     private var renderedIconName: String?
+    private var renderedRingPercent: Int?
     private var bluetoothImages: [String: NSImage] = [:]
     // Preserve the original Hammerspoon Bluetooth artwork size in every battery mode.
     private static let bluetoothArtworkSize = NSSize(width: 24, height: 24)
@@ -81,7 +82,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Re-arms an observation of everything the status item shows, so it updates live.
     private func observeModel() {
         withObservationTracking {
-            _ = lowestBattery
+            _ = model.state.battery
             _ = model.connection
         } onChange: { [weak self] in
             Task { @MainActor in
@@ -89,14 +90,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self?.observeModel()
             }
         }
-    }
-
-    private var lowestBattery: Int? {
-        let battery = model.state.battery
-        let left = battery.left?.percent
-        let right = battery.right?.percent
-        if let left, let right { return min(left, right) }
-        return left ?? right
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
@@ -153,25 +146,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let style = MenuBarIconStyle.current
         if showIcon && style == .bluetooth { bluetoothStatus.start() }
         else { bluetoothStatus.stop() }
-        let description = updateStatusIcon(button, style: style)
-        if button.toolTip != description {
-            button.toolTip = description
-            button.setAccessibilityLabel(description)
-        }
+        let battery = StatusBatteryPresentation(battery: model.state.battery, isConnected: model.connection == .connected,
+                                               style: MenuBarBatteryStyle.current, locale: Localizer.shared.locale)
+        let iconDescription = updateStatusIcon(button, style: style, ring: battery.ringPercent)
+        let tooltip = battery.detail.map { iconDescription + "\n" + $0 } ?? iconDescription
+        if button.toolTip != tooltip { button.toolTip = tooltip }
+        let label = battery.percentage.map { tr("%@, Earbuds battery %@", iconDescription, $0) } ?? iconDescription
+        if button.accessibilityLabel() != label { button.setAccessibilityLabel(label) }
 
-        let showBattery = UserDefaults.standard.object(forKey: "showBatteryInMenuBar") as? Bool ?? true
-        let title = if showBattery, model.connection == .connected, let percent = lowestBattery {
-            " \(percent)%"
-        } else {
-            ""
-        }
-        if button.title != title {
-            button.title = title
+        let title = battery.title
+        if !button.attributedTitle.isEqual(to: title) {
+            button.attributedTitle = title
             schedulePanelResize()
         }
     }
 
-    private func updateStatusIcon(_ button: NSStatusBarButton, style: MenuBarIconStyle) -> String {
+    private func updateStatusIcon(_ button: NSStatusBarButton, style: MenuBarIconStyle, ring: Int?) -> String {
         let status = bluetoothStatus.snapshot.status
         let name: String
         let description: String
@@ -192,8 +182,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             name = Self.symbolName
             description = "REDMI Buds"
         }
-        if renderedIconName != name {
+        if renderedIconName != name || renderedRingPercent != ring {
+            let layoutChanged = renderedIconName != name || (renderedRingPercent == nil) != (ring == nil)
             renderedIconName = name
+            renderedRingPercent = ring
             let icon: NSImage?
             switch style {
             case .earbuds:
@@ -212,8 +204,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     icon = NSImage(systemSymbolName: "bolt.horizontal.circle", accessibilityDescription: description)
                 }
             }
-            button.image = icon
-            schedulePanelResize()
+            if let icon, let ring {
+                button.image = StatusBatteryRing.integrating(with: icon, percent: ring,
+                                                                   fixedArtworkCanvas: bluetoothImages[name] != nil)
+            } else {
+                button.image = icon
+            }
+            if layoutChanged { schedulePanelResize() }
         }
         return description
     }

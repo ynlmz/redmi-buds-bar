@@ -450,7 +450,6 @@ struct SettingsCard: View {
     let model: BudsViewModel
     let noiseShortcut: NoiseModeShortcut
     @AppStorage(AppDelegate.showStatusIconKey) private var showStatusIcon = true
-    @AppStorage("showBatteryInMenuBar") private var showBattery = true
     @AppStorage(BudsViewModel.lowBatteryDefaultsKey) private var lowBattery = true
     @ViewState private var launchAtLogin = LaunchAtLogin.isEnabled
 
@@ -472,7 +471,7 @@ struct SettingsCard: View {
             SettingToggle(title: tr("Show app icon in menu bar"), isOn: showStatusIcon) { showStatusIcon = $0 }
             if showStatusIcon {
                 MenuBarIconSetting()
-                SettingToggle(title: tr("Show battery in menu bar"), isOn: showBattery) { showBattery = $0 }
+                MenuBarBatterySetting()
             }
             SettingToggle(title: tr("Low battery notification (below 15%)"), isOn: lowBattery) { lowBattery = $0 }
             SettingToggle(title: tr("Launch at login"), isOn: launchAtLogin) { newValue in

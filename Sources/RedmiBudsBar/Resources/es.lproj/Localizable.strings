@@ -55,7 +55,9 @@
 "Regular" = "Normal";
 "Right" = "Derecho";
 "Settings" = "Ajustes";
-"Show battery in menu bar" = "Mostrar batería en la barra de menús";
+"Menu bar battery" = "Batería en la barra de menús";
+"Thin ring" = "Anillo fino";
+"Percentage" = "Porcentaje";
 "Single tap" = "Un toque";
 "Standard" = "Estándar";
 "Stop" = "Detener";
@@ -107,6 +109,7 @@
 "Clear noise mode shortcut" = "Borrar el atajo del modo de ruido";
 "Change noise mode shortcut" = "Cambiar el atajo del modo de ruido";
 "Current noise mode shortcut" = "Atajo actual del modo de ruido";
+
 "Active preset" = "Preajuste activo";
 "Built-in presets" = "Preajustes de los auriculares";
 "Custom presets" = "Preajustes personalizados";
@@ -179,3 +182,6 @@
 "No connected devices" = "No hay dispositivos conectados";
 "Unknown device" = "Dispositivo desconocido";
 "Open RedmiBudsBar" = "Abrir RedmiBudsBar";
+"Shows the lower earbud charge." = "Muestra la carga del auricular con menos batería.";
+"%@, Earbuds battery %@" = "%@, batería de los auriculares %@";
+"%@: %@" = "%@: %@";

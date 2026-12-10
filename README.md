@@ -114,6 +114,10 @@ or blueutil.
 Click the Bluetooth icon to open the buds panel while your REDMI Buds are connected.
 Option-click or click while the buds are disconnected to see the connected-device list.
 Choose **Open RedmiBudsBar** from that menu to reach the panel and Settings at any time.
+For either icon style, set **Menu bar battery** to **Thin ring**, **Percentage**, or **Off**.
+The ring fits around the original Bluetooth artwork without resizing the glyph.
+The ring or number shows the lower of the reported earbud levels. Hover over the icon for
+individual readings, including the case when it reports a level.
 
 ## Optional: Hammerspoon integration
 
