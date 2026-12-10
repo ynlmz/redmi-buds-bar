@@ -247,7 +247,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         let width = Theme.panelWidth
         let top = min(buttonRect.minY - Self.gap, visible.maxY - Self.screenMargin)
-        let maxHeight = max(1, min(Theme.maxPanelHeight, top - visible.minY - Self.screenMargin))
+        let maxHeight = max(1, top - visible.minY - Self.screenMargin)
         let height = min(max(panelContentHeight, 80), maxHeight)
         var x = buttonRect.midX - width / 2
         x = min(max(x, visible.minX + Self.screenMargin), visible.maxX - width - Self.screenMargin)

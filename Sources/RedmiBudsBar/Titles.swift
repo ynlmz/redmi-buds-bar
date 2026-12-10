@@ -62,6 +62,10 @@ extension CustomEqualizerPreset {
         case .asmr: tr("ASMR")
         case .vocalClarity: tr("Vocal clarity")
         case .night: tr("Night")
+        case .rock: tr("Rock")
+        case .pop: tr("Pop")
+        case .acoustic: tr("Acoustic")
+        case .electronic: tr("Electronic")
         }
     }
 }

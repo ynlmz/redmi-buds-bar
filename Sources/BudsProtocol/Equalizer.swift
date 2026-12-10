@@ -70,6 +70,13 @@ public enum CustomEqualizerPreset: String, CaseIterable, Sendable {
     case vocalClarity
     /// Gentle curve with a small bass lift and progressively reduced highs for quiet listening.
     case night
+    case rock
+    case pop
+    case acoustic
+    case electronic
+
+    /// Genre starting points stay out of the primary preset grid.
+    public static let genrePresets: [Self] = [.rock, .pop, .acoustic, .electronic]
 
     public var curve: EqualizerCurve {
         let gains: [Int]
@@ -78,6 +85,11 @@ public enum CustomEqualizerPreset: String, CaseIterable, Sendable {
         case .asmr: gains = [-2, -2, -1, 0, 1, 2, 3, 4, 5, 4]
         case .vocalClarity: gains = [-2, -2, -1, 1, 2, 3, 3, 2, 0, 0]
         case .night: gains = [1, 1, 1, 0, 0, -1, -2, -3, -3, -4]
+        // Genre curves are adapted from the AOSP five-band presets; see README for the mapping.
+        case .rock: gains = [2, 2, 1, 0, 0, 1, 2, 2, 2, 3]
+        case .pop: gains = [0, 0, 1, 2, 2, 1, 0, 0, -1, -1]
+        case .acoustic: gains = [1, 1, 0, 0, 0, 1, 1, 0, 0, -1]
+        case .electronic: gains = [3, 1, 0, 1, 1, 2, 2, 1, 1, 1]
         }
         return EqualizerCurve(gains: gains)!
     }

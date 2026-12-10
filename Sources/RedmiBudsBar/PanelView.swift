@@ -88,7 +88,19 @@ struct PanelView: View {
     @ViewBuilder private func tabContent(_ tab: PanelTab) -> some View {
         switch tab {
         case .noise: NoiseCard(model: model)
-        case .equalizer: EqualizerCard(model: model)
+        case .equalizer:
+            EqualizerCard(
+                state: model.state,
+                capabilities: model.budsModel,
+                applying: model.equalizerApplyingTitle,
+                changeFailed: model.equalizerChangeFailed,
+                preferredPersonalPresetID: model.confirmedPersonalPresetID,
+                selectFirmware: { model.setEqualizerPreset($0) },
+                selectCustom: { model.applyCustomPreset($0) },
+                applyManualCurve: { model.applyCustomCurve($0) },
+                selectPersonal: { model.applySavedPreset($0) },
+                enableNoiseCancelling: { model.setNoiseMode(.noiseCancelling) }
+            )
         case .extras: ExtrasCard(model: model)
         case .gestures: GesturesCard(model: model)
         }
@@ -289,47 +301,6 @@ struct NoiseCard: View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title).font(.caption).foregroundStyle(.secondary)
             SegmentedControl(options: options, selection: selection, title: { $0[keyPath: label] }, onSelect: set)
-        }
-    }
-}
-
-struct EqualizerCard: View {
-    let model: BudsViewModel
-    private let columns = [GridItem(.adaptive(minimum: 88), spacing: 6)]
-
-    var body: some View {
-        let state = model.state
-        let caps = model.budsModel
-        let active = model.activeCustomPreset
-        Card(title: tr("Equalizer")) {
-            LazyVGrid(columns: columns, spacing: 6) {
-                ForEach(caps.equalizerPresets.filter { $0 != .custom }, id: \.self) { preset in
-                    Chip(title: preset.title, isSelected: state.equalizerPreset == preset) {
-                        model.setEqualizerPreset(preset)
-                    }
-                }
-                if caps.supportsCustomEqualizer {
-                    ForEach(CustomEqualizerPreset.allCases, id: \.self) { preset in
-                        Chip(title: preset.title, isSelected: active == preset) {
-                            model.applyCustomPreset(preset)
-                        }
-                    }
-                }
-            }
-            if model.equalizerChangeFailed {
-                Label(tr("Earbuds didn’t confirm the equalizer change."), systemImage: "exclamationmark.circle")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
-            if let active, active.suggestsNoiseCancelling, state.noiseMode != .noiseCancelling {
-                Button {
-                    withAnimation { model.setNoiseMode(.noiseCancelling) }
-                } label: {
-                    Label(tr("Switch to noise cancelling for immersion"), systemImage: "headphones")
-                        .font(.caption)
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-            }
         }
     }
 }

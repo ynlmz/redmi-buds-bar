@@ -72,6 +72,38 @@ and Transparency on models that support both, even with the panel closed or menu
 If the current mode is Off, the first press switches to Noise Cancelling. A brief confirmation
 appears after the earbuds report the new mode.
 
+## Set a custom equalizer
+
+On models with custom EQ, click the pencil next to **Active preset** in the **Equalizer**.
+The editor shows the preset’s name. Changes to its ten bands (−6 to +6 dB) go straight to the
+earbuds, and **Reset** restores the curve or built-in preset you opened. For built-in presets,
+the sliders start flat because the earbuds don’t expose their factory curves; the first edit
+switches to the custom slot. The earbuds store one custom curve at a time.
+
+Under **Custom presets → More presets**, try **Rock**, **Pop**, **Acoustic**, or **Electronic**.
+Click the **More presets** row to expand it. Its pencil opens a local copy; changing or saving
+that copy does not affect the earbuds. Use **Save as preset…** to keep the curve in **My presets**
+on this Mac, then select the saved preset when you want to apply it.
+
+### Genre preset tuning
+
+The four genre curves are adapted from the [Android Open Source Project's five-band software presets](https://android.googlesource.com/platform/frameworks/av/+/f9446570e63522cabda2c7f77af0c8b5140e5222/media/libeffects/lvm/wrapper/Aidl/BundleTypes.h#54).
+They are listening starting points, not official Xiaomi settings or calibration curves for a specific earbud model.
+
+The source bands are centered at 60, 230, 910, 3,600, 14,000 Hz. To adapt them, the app's
+ten band gains were calculated by interpolating on a logarithmic frequency scale, holding
+the nearest source gain outside that range, halving the dB values, and rounding to the nearest
+whole dB (ties away from zero). This maps gain settings, not the original filters' acoustic response.
+
+Band centers are in Hz; gains are in dB.
+
+| Preset | AOSP reference | 62 | 125 | 250 | 500 | 1,000 | 2,016 | 4,000 | 8,000 | 12,000 | 16,000 |
+| :-- | :-- | --: | --: | --: | --: | --: | --: | --: | --: | --: | --: |
+| Rock | Rock | +2 | +2 | +1 | 0 | 0 | +1 | +2 | +2 | +2 | +3 |
+| Pop | Pop | 0 | 0 | +1 | +2 | +2 | +1 | 0 | 0 | −1 | −1 |
+| Acoustic | Folk | +1 | +1 | 0 | 0 | 0 | +1 | +1 | 0 | 0 | −1 |
+| Electronic | Dance | +3 | +1 | 0 | +1 | +1 | +2 | +2 | +1 | +1 | +1 |
+
 ## Optional: Hammerspoon integration
 
 RedmiBudsBar still works on its own. To reuse another menu bar item, wire its

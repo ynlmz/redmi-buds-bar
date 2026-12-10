@@ -5,7 +5,6 @@ enum Theme {
     static let cornerRadius: CGFloat = 12
     static let panelCornerRadius: CGFloat = 14
     static let panelWidth: CGFloat = 354
-    static let maxPanelHeight: CGFloat = 640
 
     /// Flat, low-contrast fill shared by cards and unselected controls.
     static let cardFill = Color.primary.opacity(0.05)
