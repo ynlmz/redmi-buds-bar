@@ -1,10 +1,11 @@
 import AppKit
 import BudsProtocol
+@preconcurrency import CoreBluetooth
 import IOBluetooth
 
 /// Reads the Mac's radio and paired devices directly. No scanning or shell commands.
 @MainActor
-final class NativeBluetoothStatus: NSObject {
+final class NativeBluetoothStatus: NSObject, CBCentralManagerDelegate {
     struct Device: Equatable {
         let name: String?
         let isBuds: Bool
@@ -24,13 +25,17 @@ final class NativeBluetoothStatus: NSObject {
     private(set) var snapshot = Snapshot()
     var didChange: (() -> Void)?
 
-    private var timer: Timer?
+    private var isRunning = false
+    private var powerManager: CBCentralManager?
+    private var powerObservation = BluetoothPowerObservation.awaitingEvent
+    private var fallbackTimer: Timer?
     private var wakeObserver: Any?
     private var connectObserver: IOBluetoothUserNotification?
     private var disconnectObservers: [String: IOBluetoothUserNotification] = [:]
 
     func start() {
-        guard timer == nil else { return }
+        guard !isRunning else { return }
+        isRunning = true
         connectObserver = IOBluetoothDevice.register(forConnectNotifications: self,
                                                      selector: #selector(deviceDidChange(_:device:)))
         wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
@@ -38,17 +43,21 @@ final class NativeBluetoothStatus: NSObject {
         ) { [weak self] _ in
             Task { @MainActor in self?.refresh() }
         }
-        let timer = Timer(timeInterval: 5, repeats: true) { [weak self] _ in
-            Task { @MainActor in self?.refresh() }
-        }
-        RunLoop.main.add(timer, forMode: .common)
-        self.timer = timer
+        // Subscribe to the radio state only. We never scan, advertise, or create a Core Bluetooth connection.
+        powerManager = CBCentralManager(delegate: self, queue: .main,
+                                         options: [CBCentralManagerOptionShowPowerAlertKey: false])
+        updateFallbackTimer()
         refresh()
     }
 
     func stop() {
-        timer?.invalidate()
-        timer = nil
+        guard isRunning else { return }
+        isRunning = false
+        fallbackTimer?.invalidate()
+        fallbackTimer = nil
+        powerManager?.delegate = nil
+        powerManager = nil
+        powerObservation = .awaitingEvent
         connectObserver?.unregister()
         connectObserver = nil
         disconnectObservers.values.forEach { $0.unregister() }
@@ -59,15 +68,62 @@ final class NativeBluetoothStatus: NSObject {
         }
     }
 
-    func refresh() {
-        guard timer != nil else { return }
-        let power = IOBluetoothHostController.default()?.powerState
-        let poweredOn: Bool?
-        switch power?.rawValue {
-        case 0: poweredOn = false
-        case 1: poweredOn = true
-        default: poweredOn = nil
+    private func updateFallbackTimer() {
+        guard isRunning, powerObservation.needsFallback else {
+            fallbackTimer?.invalidate()
+            fallbackTimer = nil
+            return
         }
+        guard fallbackTimer == nil else { return }
+        let timer = Timer(timeInterval: 30, repeats: true) { [weak self] _ in
+            Task { @MainActor in
+                guard let self, self.powerObservation.needsFallback else { return }
+                self.refresh()
+            }
+        }
+        timer.tolerance = 3
+        fallbackTimer = timer
+        RunLoop.main.add(timer, forMode: .common)
+    }
+
+    nonisolated func centralManagerDidUpdateState(_ central: CBCentralManager) {
+        let power: BluetoothPowerObservation
+        switch central.state {
+        case .poweredOn: power = .reported(isOn: true)
+        case .poweredOff: power = .reported(isOn: false)
+        default: power = .unavailable
+        }
+        let managerID = ObjectIdentifier(central)
+        Task { @MainActor [weak self] in
+            guard let self, self.isRunning, let manager = self.powerManager,
+                  ObjectIdentifier(manager) == managerID else { return }
+            self.handlePowerEvent(power)
+        }
+    }
+
+    private func handlePowerEvent(_ power: BluetoothPowerObservation) {
+        guard powerObservation != power else { return }
+        powerObservation = power
+        updateFallbackTimer()
+        if case .reported(let isOn) = power {
+            Log.app.info("Bluetooth power event: \(isOn ? "on" : "off", privacy: .public); periodic power check disabled")
+        } else {
+            Log.app.info("Bluetooth power events unavailable; using the 30-second fallback")
+        }
+        refresh()
+    }
+
+    private func legacyPowerState() -> Bool? {
+        switch IOBluetoothHostController.default()?.powerState.rawValue {
+        case 0: false
+        case 1: true
+        default: nil
+        }
+    }
+
+    func refresh() {
+        guard isRunning else { return }
+        let poweredOn = powerObservation.resolved(using: legacyPowerState)
         let connected: [IOBluetoothDevice] = poweredOn == true
             ? ((IOBluetoothDevice.pairedDevices() as? [IOBluetoothDevice]) ?? []).filter { $0.isConnected() }
             : []

@@ -109,7 +109,10 @@ Band centers are in Hz; gains are in dB.
 Open **Settings → Menu bar icon** and choose **Earbuds** or **Bluetooth**. The Bluetooth
 icon is gray and slashed when the radio is off, white when it is on, and green when a
 paired Bluetooth device is connected. Native Bluetooth mode does not need Hammerspoon
-or blueutil.
+or blueutil. The icon reacts to macOS Bluetooth power events, as well as connection
+changes, wake, and click. It checks power every 30 seconds only when power events are
+unavailable. Background reconnect checks pause while connected and back off while the
+earbuds are away.
 
 Click the Bluetooth icon to open the buds panel while your REDMI Buds are connected.
 Option-click or click while the buds are disconnected to see the connected-device list.
