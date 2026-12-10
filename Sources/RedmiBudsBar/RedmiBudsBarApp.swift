@@ -16,7 +16,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var panel: PopupPanel?
     private enum PanelMode { case buds, bluetooth }
     private var panelMode: PanelMode = .buds
-    private var panelContentHeight: CGFloat = 200
+    private var panelSizing = PanelSizing()
     private var clickMonitor: Any?
     private var keyMonitor: Any?
     private let noiseShortcut = NoiseModeShortcut()
@@ -29,7 +29,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var bluetoothImages: [String: NSImage] = [:]
     // Preserve the original Bluetooth artwork size in every battery mode.
     private static let bluetoothArtworkSize = NSSize(width: 24, height: 24)
-    private var resizeScheduled = false
     private var externalAnchor: NSRect?
     private var launchPanelURL: URL?
 
@@ -265,9 +264,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func makePanel() -> PopupPanel {
         let mode = panelMode
+        let host = panelSizing.replaceHost(initialHeight: mode == .bluetooth ? 330 : 200)
         let onHeight: (CGFloat) -> Void = { [weak self] height in
-            guard let self, self.panelMode == mode, self.panelContentHeight != height else { return }
-            self.panelContentHeight = height
+            guard let self, self.panelSizing.measure(height, from: host) else { return }
             self.schedulePanelResize()
         }
         let content: AnyView = switch mode {
@@ -310,7 +309,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             externalAnchor = anchor
             panel = nil
             panelMode = mode
-            panelContentHeight = mode == .bluetooth ? 330 : 200
         }
         if mode == .bluetooth { bluetoothMenu.update() }
         let panel = self.panel ?? makePanel()
@@ -318,6 +316,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         syncPanelSize()
         panel.orderFrontRegardless()
         panel.makeKey()
+        if mode == .bluetooth {
+            // The first layout can happen while the new window is still hidden.
+            // Reconcile its latest sample after ordering it on screen.
+            schedulePanelResize()
+        }
         // No window-frame animation: the panel remains anchored even if state updates on open.
         installMonitors()
     }
@@ -332,12 +335,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func schedulePanelResize() {
-        guard !resizeScheduled, panel?.isVisible == true else { return }
-        resizeScheduled = true
+        guard let host = panelSizing.queueResize() else { return }
         DispatchQueue.main.async { [weak self] in
-            guard let self else { return }
-            self.resizeScheduled = false
-            if self.panel?.isVisible == true { self.syncPanelSize() }
+            guard let self, self.panelSizing.beginResize(for: host), self.panel?.isVisible == true else { return }
+            self.syncPanelSize()
         }
     }
 
@@ -353,7 +354,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let width = Theme.panelWidth
         let top = min(buttonRect.minY - Self.gap, visible.maxY - Self.screenMargin)
         let maxHeight = max(1, top - visible.minY - Self.screenMargin)
-        let height = min(max(panelContentHeight, 80), maxHeight)
+        let height = panelSizing.height(clampedTo: maxHeight)
         var x = buttonRect.midX - width / 2
         x = min(max(x, visible.minX + Self.screenMargin), visible.maxX - width - Self.screenMargin)
 

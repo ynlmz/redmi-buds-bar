@@ -115,18 +115,24 @@ struct BluetoothPanelView: View {
 }
 
 
-/// Keep the panel's ideal height separate from its viewport. The host may be
-/// taller during resize/open, so pin content to the top instead of centering it.
+/// Read the ideal content height inside the scroll viewport, independent of the
+/// host's current size. The footer stays reachable even on very short screens.
 struct BluetoothPanelChrome<Content: View>: View {
     static var topInset: CGFloat { 12 }
     let onHeight: (CGFloat) -> Void
     @ViewBuilder let content: () -> Content
 
     var body: some View {
+        ScrollView { sizedContent }
+            .scrollBounceBehavior(.basedOnSize)
+            .defaultScrollAnchor(.top)
+    }
+
+    var sizedContent: some View {
         VStack(alignment: .leading, spacing: 12, content: content)
             .padding(.top, Self.topInset)
             .padding([.horizontal, .bottom], 15)
+            .frame(maxWidth: .infinity, alignment: .leading)
             .onGeometryChange(for: CGFloat.self) { $0.size.height.rounded(.up) } action: { onHeight($0) }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 }

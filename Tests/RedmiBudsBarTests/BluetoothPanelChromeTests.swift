@@ -21,7 +21,9 @@ import Testing
                 Text("Bluetooth Speaker").padding(8)
                 Divider()
                 Text("Bluetooth Settings…").font(.callout)
-            }.environment(\.colorScheme, scheme)
+            }.sizedContent
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .environment(\.colorScheme, scheme)
             for height in [245.0, 330.0] {
                 let renderer = ImageRenderer(content: content.frame(width: Theme.panelWidth, height: height))
                 let image = try #require(renderer.cgImage)
