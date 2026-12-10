@@ -187,3 +187,13 @@
 "%@: %@" = "%@: %@";
 
 "Could not send a command to the earbuds." = "No se pudo enviar un comando a los auriculares.";
+
+"Bluetooth is on" = "Bluetooth activado";
+"Could not change connection for %@." = "No se pudo cambiar la conexión de %@.";
+"Changing Bluetooth connection…" = "Cambiando la conexión Bluetooth…";
+"Disconnect" = "Desconectar";
+"Connect" = "Conectar";
+"Connected Devices" = "Dispositivos conectados";
+"Paired Devices" = "Dispositivos enlazados";
+"No paired devices" = "No hay dispositivos enlazados";
+"Open Bluetooth Settings" = "Abrir ajustes de Bluetooth";

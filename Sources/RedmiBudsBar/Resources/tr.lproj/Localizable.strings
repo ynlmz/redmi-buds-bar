@@ -187,3 +187,13 @@
 "%@: %@" = "%@: %@";
 
 "Could not send a command to the earbuds." = "Kulaklıklara komut gönderilemedi.";
+
+"Bluetooth is on" = "Bluetooth açık";
+"Could not change connection for %@." = "%@ bağlantısı değiştirilemedi.";
+"Changing Bluetooth connection…" = "Bluetooth bağlantısı değiştiriliyor…";
+"Disconnect" = "Bağlantıyı Kes";
+"Connect" = "Bağlan";
+"Connected Devices" = "Bağlı Aygıtlar";
+"Paired Devices" = "Eşlenmiş Aygıtlar";
+"No paired devices" = "Eşlenmiş aygıt yok";
+"Open Bluetooth Settings" = "Bluetooth Ayarlarını Aç";

@@ -21,6 +21,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let shortcutFeedback = ShortcutFeedbackPanel()
     private var appliedStatusIconVisibility: Bool?
     private let bluetoothStatus = NativeBluetoothStatus()
+    private let bluetoothMenu = BluetoothDeviceMenu()
     private var lastBluetoothStatus = MenuBarBluetoothStatus.off
     private var renderedIconName: String?
     private var renderedRingPercent: Int?
@@ -54,7 +55,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             button.imagePosition = .imageLeading
             button.target = self
             button.action = #selector(statusItemClicked)
-            button.sendAction(on: .leftMouseUp)
+            button.sendAction(on: [.leftMouseUp, .rightMouseUp])
+        }
+        bluetoothMenu.power = { [weak self] in self?.bluetoothStatus.snapshot.powerOn }
+        bluetoothMenu.refresh = { [weak self] in self?.bluetoothStatus.refresh() }
+        bluetoothMenu.beforeDisconnect = { [weak self] id in self?.model.pauseAutomaticReconnect(id: id) }
+        bluetoothMenu.allowConnection = { [weak self] id in self?.model.resumeAutomaticReconnect(id: id) }
+        bluetoothMenu.openBuds = { [weak self] in
+            DispatchQueue.main.async { self?.openPanel() }
         }
         bluetoothStatus.didChange = { [weak self] in self?.updateStatusItem() }
         updateStatusItem()
@@ -218,6 +226,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func statusItemClicked(_ button: NSStatusBarButton) {
         guard MenuBarIconStyle.current == .bluetooth else { togglePanel(); return }
+        if NSApp.currentEvent?.type == .rightMouseUp {
+            bluetoothStatus.refresh()
+            closePanel()
+            showBluetoothDeviceMenu(from: button)
+            return
+        }
         let optionHeld = NSEvent.modifierFlags.contains(.option) ||
             (NSApp.currentEvent?.modifierFlags.contains(.option) ?? false)
         bluetoothStatus.refresh()
@@ -231,32 +245,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func showBluetoothDeviceMenu(from button: NSStatusBarButton) {
-        let menu = NSMenu()
-        menu.autoenablesItems = false
-        let snapshot = bluetoothStatus.snapshot
-        let names = snapshot.devices.map { $0.name ?? tr("Unknown device") }
-        let unavailable = snapshot.status == .unavailable ? tr("Bluetooth status unavailable") : tr("No connected devices")
-        for title in names.isEmpty ? [unavailable] : names {
-            let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
-            item.isEnabled = false
-            menu.addItem(item)
-        }
-        menu.addItem(.separator())
-        let refresh = NSMenuItem(title: tr("Refresh"), action: #selector(refreshBluetoothMenu), keyEquivalent: "")
-        refresh.target = self
-        menu.addItem(refresh)
-        // Keep the app and Settings reachable even when the buds aren't connected.
-        let open = NSMenuItem(title: tr("Open RedmiBudsBar"), action: #selector(openPanelFromBluetoothMenu), keyEquivalent: "")
-        open.target = self
-        menu.addItem(open)
+        let menu = bluetoothMenu.makeMenu(powered: bluetoothStatus.snapshot.powerOn)
         let y = button.isFlipped ? button.bounds.maxY + 2 : button.bounds.minY - 2
         menu.popUp(positioning: nil, at: NSPoint(x: button.bounds.minX, y: y), in: button)
-    }
-
-    @objc private func refreshBluetoothMenu() { bluetoothStatus.refresh() }
-    @objc private func openPanelFromBluetoothMenu() {
-        // Let AppKit finish dismissing the tracking menu before making the panel key.
-        DispatchQueue.main.async { [weak self] in self?.openPanel() }
     }
 
     // MARK: Panel

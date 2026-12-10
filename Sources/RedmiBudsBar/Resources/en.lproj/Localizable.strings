@@ -187,3 +187,13 @@
 "%@: %@" = "%@: %@";
 
 "Could not send a command to the earbuds." = "Could not send a command to the earbuds.";
+
+"Bluetooth is on" = "Bluetooth is on";
+"Could not change connection for %@." = "Could not change connection for %@.";
+"Changing Bluetooth connection…" = "Changing Bluetooth connection…";
+"Disconnect" = "Disconnect";
+"Connect" = "Connect";
+"Connected Devices" = "Connected Devices";
+"Paired Devices" = "Paired Devices";
+"No paired devices" = "No paired devices";
+"Open Bluetooth Settings" = "Open Bluetooth Settings";

@@ -115,8 +115,13 @@ unavailable. Background reconnect checks pause while connected and back off whil
 earbuds are away.
 
 Click the Bluetooth icon to open the buds panel while your REDMI Buds are connected.
-Option-click or click while the buds are disconnected to see the connected-device list.
-Choose **Open RedmiBudsBar** from that menu to reach the panel and Settings at any time.
+Right-click the Bluetooth icon to show connected devices first and other paired devices below.
+Option-click or click while the buds are disconnected to reach the same menu.
+Open a supported Classic audio device's submenu to connect or disconnect it; keyboards,
+mice and other unsupported devices are listed without connection controls. This manages
+the Bluetooth link, not the Mac's selected audio output. Use **Open Bluetooth Settings**
+for pairing, forgetting devices, and changing Bluetooth power. **Open RedmiBudsBar**
+opens the buds panel and app settings.
 For either icon style, set **Menu bar battery** to **Thin ring**, **Percentage**, or **Off**.
 The ring fits around the original Bluetooth artwork without resizing the glyph.
 The ring or number shows the lower of the reported earbud levels. Hover over the icon for
