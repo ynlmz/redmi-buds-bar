@@ -18,8 +18,7 @@ final class BudsViewModel {
     private(set) var connection: Connection = .deviceNotFound {
         didSet {
             guard connection != oldValue else { return }
-            if connection == .connected { reconnectBackoff.reset() }
-            reconcileRetryTimer()
+            coordinator.stateChanged(connection)
         }
     }
     private(set) var state = DeviceState()
@@ -66,12 +65,8 @@ final class BudsViewModel {
     private let writeFrame: ([UInt8]) -> Bool
     private var session = BudsSession()
     private var controlModel: BudsModel.Identifier = .generic
-    private var retryTimer: Timer?
-    private var reconnectBackoff = ReconnectBackoff()
-    private var connectSettleTask: Task<Void, Never>?
+    private let coordinator: ConnectionCoordinator
     private var reconnectWakeObserver: Any?
-    private var watchForReconnect = false
-    private var connectionTimeout: Task<Void, Never>?
     private var noiseModeTimeout: Task<Void, Never>?
     private var equalizerTimeout: Task<Void, Never>?
     private var connectNotification: IOBluetoothUserNotification?
@@ -81,23 +76,24 @@ final class BudsViewModel {
 
     init(transport: RFCOMMTransport = RFCOMMTransport(), monitorConnections: Bool = true,
          writeFrame: (([UInt8]) -> Bool)? = nil) {
+        self.coordinator = ConnectionCoordinator(schedule: ConnectionCoordinator.systemSchedule)
         self.transport = transport
         self.writeFrame = writeFrame ?? transport.write
         transport.onEvent = { [weak self] event in
             onMain { self?.handle(event) }
         }
+        coordinator.attempt = { [weak self] in self?.attemptConnection(force: false) }
         guard monitorConnections else { return }
         observer = NotificationBridge { [weak self] in
-            onMain { self?.deviceDidConnect() }
-
+            onMain { self?.coordinator.connectedNotice() }
         }
         connectNotification = IOBluetoothDevice.register(
             forConnectNotifications: observer, selector: #selector(NotificationBridge.deviceConnected(_:device:)))
-        watchForReconnect = true
+        coordinator.start()
         reconnectWakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
         ) { [weak self] _ in
-            Task { @MainActor in self?.retryAfterWake() }
+            Task { @MainActor in self?.coordinator.woke() }
         }
         attemptConnection(force: false)
     }
@@ -107,7 +103,8 @@ final class BudsViewModel {
     /// Manual "Reconnect": drops the current channel (if any) and tries again regardless of ACL state.
     func reconnect() {
         Log.app.info("Manual reconnect requested")
-        resetReconnectWatch()
+        coordinator.reset()
+        coordinator.endHandshake()
         transport.disconnect()
         resetControlChanges()
         connection = .disconnected
@@ -118,7 +115,8 @@ final class BudsViewModel {
     func selectDevice(_ id: String) {
         guard id != selectedDeviceID else { return }
         UserDefaults.standard.set(id, forKey: Self.selectedDeviceKey)
-        resetReconnectWatch()
+        coordinator.reset()
+        coordinator.endHandshake()
         transport.disconnect()
         resetControlChanges()
         disconnectWatch.clear()
@@ -129,8 +127,7 @@ final class BudsViewModel {
     }
 
     func stopBackgroundReconnects() {
-        watchForReconnect = false
-        resetReconnectWatch()
+        coordinator.stop()
         if let reconnectWakeObserver {
             NSWorkspace.shared.notificationCenter.removeObserver(reconnectWakeObserver)
             self.reconnectWakeObserver = nil
@@ -140,62 +137,11 @@ final class BudsViewModel {
         disconnectWatch.clear()
     }
 
-    private func resetReconnectWatch() {
-        retryTimer?.invalidate()
-        retryTimer = nil
-        connectSettleTask?.cancel()
-        connectSettleTask = nil
-        reconnectBackoff.reset()
-    }
-
-    private func reconcileRetryTimer() {
-        guard watchForReconnect, connection != .connected, connection != .connecting,
-              connectSettleTask == nil else {
-            retryTimer?.invalidate()
-            retryTimer = nil
-            return
-        }
-        guard retryTimer == nil else { return }
-        let delay = TimeInterval(reconnectBackoff.nextDelay())
-        let timer = Timer(timeInterval: delay, repeats: false) { [weak self] fired in
-            onMain {
-                guard let self, self.retryTimer === fired else { return }
-                self.retryTimer = nil
-                self.attemptConnection(force: false)
-            }
-        }
-        timer.tolerance = min(5, delay * 0.1)
-        retryTimer = timer
-        RunLoop.main.add(timer, forMode: .common)
-    }
-
-    private func retryAfterWake() {
-        guard watchForReconnect, connection != .connected, connection != .connecting else { return }
-        // A connect event already waiting for the buds to expose their services takes priority.
-        guard connectSettleTask == nil else { return }
-        resetReconnectWatch()
-        attemptConnection(force: false)
-    }
-
-    private func deviceDidConnect() {
-        Log.app.info("Bluetooth device connected notification")
-        guard watchForReconnect, connection != .connected, connection != .connecting,
-              connectSettleTask == nil else { return }
-        resetReconnectWatch()
-        // Preserve the existing short service warm-up, independent of the fallback backoff.
-        connectSettleTask = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(2))
-            guard !Task.isCancelled, let self else { return }
-            self.connectSettleTask = nil
-            self.attemptConnection(force: false)
-        }
-    }
-
-    private func deviceDidDisconnect() {
+    private func deviceDidDisconnect(_ device: IOBluetoothDevice) {
         Log.app.info("Bluetooth device disconnected notification")
-        if let device = transport.device, !device.isConnected() {
+        if !device.isConnected() {
             transport.disconnect()
-            connectionTimeout?.cancel()
+            coordinator.endHandshake()
             resetControlChanges()
             connection = .disconnected
             findingTarget = nil
@@ -204,7 +150,7 @@ final class BudsViewModel {
 
     private func attemptConnection(force: Bool) {
         guard connection != .connected, connection != .connecting else { return }
-        defer { reconcileRetryTimer() }
+        defer { coordinator.reconcile() }
         let paired = RFCOMMTransport.pairedBuds()
         let candidates = paired.map(\.candidate)
         if pairedDevices != candidates { pairedDevices = candidates }
@@ -227,10 +173,8 @@ final class BudsViewModel {
         lastError = nil
         controlModel = BudsModel.resolve(name: deviceName).id
         session = BudsSession(model: controlModel)
-        connectionTimeout?.cancel()
-        connectionTimeout = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(20))
-            guard !Task.isCancelled, let self, self.connection == .connecting else { return }
+        coordinator.beginHandshake { [weak self] in
+            guard let self, self.connection == .connecting else { return }
             Log.transport.error("No control session response before timeout")
             self.transport.disconnect()
             self.handle(.failed(tr("Control connection timed out.")))
@@ -244,7 +188,7 @@ final class BudsViewModel {
             guard let token = device.register(forDisconnectNotification: receiver,
                     selector: #selector(DisconnectReceiver.disconnected(_:device:))) else { return nil }
             return { withExtendedLifetime(receiver) { token.unregister() } }
-        }, onDisconnect: { [weak self] in self?.deviceDidDisconnect() })
+        }, onDisconnect: { [weak self] in self?.deviceDidDisconnect(device) })
     }
 
     private func handle(_ event: RFCOMMTransport.Event) {
@@ -262,12 +206,12 @@ final class BudsViewModel {
             if rejectedEQStage { failEqualizerChange() }
             for event in output.events { apply(event) }
         case .closed:
-            connectionTimeout?.cancel()
+            coordinator.endHandshake()
             resetControlChanges()
             connection = .disconnected
             findingTarget = nil
         case .failed(let message):
-            connectionTimeout?.cancel()
+            coordinator.endHandshake()
             resetControlChanges()
             lastError = message
             connection = .disconnected
@@ -278,7 +222,7 @@ final class BudsViewModel {
         switch event {
         case .authenticated:
             connection = .connected
-            connectionTimeout?.cancel()
+            coordinator.endHandshake()
             Log.protocolLog.info("Authenticated")
         case .unhandled(let message):
             Log.protocolLog.notice("Unhandled frame: \(message.encode().hexString, privacy: .public)")
@@ -341,7 +285,7 @@ final class BudsViewModel {
         }
         if case .deviceInfo = event, connection == .connecting {
             connection = .connected
-            connectionTimeout?.cancel()
+            coordinator.endHandshake()
             Log.protocolLog.info("Device info received; control session connected")
         }
         if case .config(let updates) = event {
