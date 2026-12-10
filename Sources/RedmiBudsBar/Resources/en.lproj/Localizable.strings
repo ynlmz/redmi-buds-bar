@@ -185,3 +185,5 @@
 "Shows the lower earbud charge." = "Shows the lower earbud charge.";
 "%@, Earbuds battery %@" = "%@, Earbuds battery %@";
 "%@: %@" = "%@: %@";
+
+"Could not send a command to the earbuds." = "Could not send a command to the earbuds.";

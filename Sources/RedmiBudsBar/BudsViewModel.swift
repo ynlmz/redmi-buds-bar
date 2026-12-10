@@ -62,7 +62,8 @@ final class BudsViewModel {
     /// Capabilities of the model resolved from the device name (the name reported by the earbuds wins).
     var budsModel: BudsModel { BudsModel.resolve(name: state.name ?? deviceName) }
 
-    private let transport = RFCOMMTransport()
+    private let transport: RFCOMMTransport
+    private let writeFrame: ([UInt8]) -> Bool
     private var session = BudsSession()
     private var controlModel: BudsModel.Identifier = .generic
     private var retryTimer: Timer?
@@ -78,10 +79,14 @@ final class BudsViewModel {
     private var observer: NotificationBridge?
     private var lowBatteryMonitor = LowBatteryMonitor(threshold: 15)
 
-    init() {
+    init(transport: RFCOMMTransport = RFCOMMTransport(), monitorConnections: Bool = true,
+         writeFrame: (([UInt8]) -> Bool)? = nil) {
+        self.transport = transport
+        self.writeFrame = writeFrame ?? transport.write
         transport.onEvent = { [weak self] event in
             onMain { self?.handle(event) }
         }
+        guard monitorConnections else { return }
         observer = NotificationBridge { [weak self] in
             onMain { self?.deviceDidConnect() }
 
@@ -250,7 +255,11 @@ final class BudsViewModel {
         case .data(let bytes):
             Log.protocolLog.debug("RX \(bytes.hexString, privacy: .public)")
             let output = session.receive(bytes)
-            for frame in output.outgoing { send(frame) }
+            var rejectedEQStage = false
+            for (index, frame) in output.outgoing.enumerated() {
+                if !send(frame), output.equalizerCurveWriteIndices.contains(index) { rejectedEQStage = true }
+            }
+            if rejectedEQStage { failEqualizerChange() }
             for event in output.events { apply(event) }
         case .closed:
             connectionTimeout?.cancel()
@@ -388,25 +397,44 @@ final class BudsViewModel {
         }
     }
 
-    private func send(_ frame: [UInt8]) {
+    @discardableResult
+    private func send(_ frame: [UInt8]) -> Bool {
         Log.protocolLog.debug("TX \(frame.hexString, privacy: .public)")
-        if !transport.write(frame) {
+        guard writeFrame(frame) else {
             Log.protocolLog.error("Dropped frame (channel not writable)")
+            lastError = tr("Could not send a command to the earbuds.")
+            return false
         }
+        return true
     }
 
-    private func run(_ command: Command) {
-        guard connection == .connected else { return }
-        for frame in session.send(command) { send(frame) }
+    @discardableResult
+    private func run(_ command: Command) -> Bool {
+        guard connection == .connected else { return false }
+        var accepted = true
+        for frame in session.send(command) { if !send(frame) { accepted = false } }
+        return accepted
     }
 
-    // MARK: User actions (optimistic local update, then confirmation from the earbuds)
+    // A local write is not a device confirmation. Read just the changed setting once.
+    private func change(_ command: Command, reading key: ConfigCode) {
+        if run(command) { run(.requestConfig([key])) }
+    }
+
+    // MARK: User actions (device-reported state remains authoritative)
 
     func setNoiseMode(_ mode: AmbientSoundMode) {
         guard connection == .connected,
               noiseModeChange.begin(mode, current: state.noiseMode) else { return }
+        guard run(.setNoiseMode(mode)) else {
+            noiseModeChange.expire()
+            if shortcutChangePending {
+                shortcutChangePending = false
+                shortcutFeedback?(lastError ?? tr("Noise mode change not confirmed"))
+            }
+            return
+        }
         verifyNoiseMode()
-        run(.setNoiseMode(mode))
     }
 
     func toggleNoiseModeFromShortcut() {
@@ -455,13 +483,11 @@ final class BudsViewModel {
     }
 
     func setNoiseCancellingStrength(_ value: NoiseCancellingStrength) {
-        state.noiseCancellingStrength = value
-        run(.setNoiseCancellingStrength(value))
+        change(.setNoiseCancellingStrength(value), reading: .effectStrength)
     }
 
     func setTransparencyStrength(_ value: TransparencyStrength) {
-        state.transparencyStrength = value
-        run(.setTransparencyStrength(value))
+        change(.setTransparencyStrength(value), reading: .effectStrength)
     }
 
     func setEqualizerPreset(_ value: EqualizerPreset) {
@@ -469,41 +495,31 @@ final class BudsViewModel {
     }
 
     func setAdaptiveNoiseCancelling(_ on: Bool) {
-        state.adaptiveNoiseCancelling = on
-        run(.setBoolean(.adaptiveNoiseCancelling, on))
+        change(.setBoolean(.adaptiveNoiseCancelling, on), reading: .adaptiveNoiseCancelling)
     }
 
     func setAdaptiveSound(_ on: Bool) {
-        state.adaptiveSound = on
-        run(.setBoolean(.adaptiveSound, on))
+        change(.setBoolean(.adaptiveSound, on), reading: .adaptiveSound)
     }
 
     func setAutoAnswer(_ on: Bool) {
-        state.autoAnswer = on
-        run(.setBoolean(.autoAnswer, on))
+        change(.setBoolean(.autoAnswer, on), reading: .autoAnswer)
     }
 
     func setDoubleConnection(_ on: Bool) {
-        state.doubleConnection = on
-        run(.setBoolean(.doubleConnection, on))
+        change(.setBoolean(.doubleConnection, on), reading: .doubleConnection)
     }
 
     func setWearingDetection(_ on: Bool) {
-        state.wearingDetection = on
-        run(.setWearingDetection(on))
+        change(.setWearingDetection(on), reading: .earDetection)
     }
 
     func setGesture(tap: TapType, position: EarbudPosition, action: UInt8) {
-        if let index = state.gestures.firstIndex(where: { $0.tap == tap }) {
-            if position == .left { state.gestures[index].left = action } else { state.gestures[index].right = action }
-        }
-        run(.setGesture(tap: tap, position: position, action: action))
+        change(.setGesture(tap: tap, position: position, action: action), reading: .gestures)
     }
 
     func setAmbientSoundCycle(position: EarbudPosition, cycle: AmbientSoundCycle) {
-        let current = state.ambientSoundCycle
-        state.ambientSoundCycle = (position == .left ? cycle : current?.left, position == .right ? cycle : current?.right)
-        run(.setAmbientSoundCycle(position: position, cycle: cycle))
+        change(.setAmbientSoundCycle(position: position, cycle: cycle), reading: .longGestures)
     }
 
     func applyCustomPreset(_ preset: CustomEqualizerPreset) {
@@ -537,15 +553,22 @@ final class BudsViewModel {
         equalizerTimeout = Task { [weak self] in
             try? await Task.sleep(for: .seconds(3))
             guard !Task.isCancelled, let self else { return }
-            self.session.cancelEqualizerChange()
-            self.pendingEqualizer = nil
-            self.equalizerChangeFailed = true
-            self.sendQueuedEqualizer()
+            self.failEqualizerChange()
         }
+        let command: Command
         switch choice {
-        case .firmware(let preset): run(.setEqualizerPreset(preset))
-        case .curve(let curve, _): run(.setCustomEqualizer(curve))
+        case .firmware(let preset): command = .setEqualizerPreset(preset)
+        case .curve(let curve, _): command = .setCustomEqualizer(curve)
         }
+        if !run(command) { failEqualizerChange() }
+    }
+
+    private func failEqualizerChange() {
+        equalizerTimeout?.cancel()
+        session.cancelEqualizerChange()
+        pendingEqualizer = nil
+        equalizerChangeFailed = true
+        sendQueuedEqualizer()
     }
 
     private func sendQueuedEqualizer() {
@@ -566,11 +589,14 @@ final class BudsViewModel {
     func toggleFind(_ target: FindTarget) {
         guard connection == .connected else { return }
         if findingTarget == target {
-            findingTarget = nil
-            run(.stopFindEarbuds)
+            if run(.stopFindEarbuds) { findingTarget = nil }
         } else {
-            findingTarget = target
-            run(.startFindEarbuds(target))
+            // The first frame stops the previous target; track each accepted command individually.
+            let frames = session.send(.startFindEarbuds(target))
+            for (index, frame) in frames.enumerated() {
+                guard send(frame) else { return }
+                findingTarget = index == 0 ? nil : target
+            }
         }
     }
 
