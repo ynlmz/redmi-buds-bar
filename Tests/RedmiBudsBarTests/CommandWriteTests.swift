@@ -5,10 +5,11 @@ import BudsProtocol
 @MainActor private final class CommandHarness {
     let transport = RFCOMMTransport()
     var accept = true
+    var accepts: [Bool] = []
     var frames: [[UInt8]] = []
     lazy var model = BudsViewModel(transport: transport, monitorConnections: false) { [unowned self] frame in
         self.frames.append(frame)
-        return self.accept
+        return self.accepts.isEmpty ? self.accept : self.accepts.removeFirst()
     }
     func receive(_ message: Message) { transport.onEvent?(.data(message.encode())) }
     func connect() {
@@ -59,4 +60,34 @@ import BudsProtocol
     let readSequence = h.frames.last![7]
     h.receive(Message(type: .response, opcode: .getConfig, sequence: readSequence, payload: [3,0,7,6]))
     #expect(h.model.state.equalizerPreset == .treble && h.model.equalizerApplyingTitle == nil)
+}
+
+@Test @MainActor func queuedPresetSurvivesRejectedCustomCurveStage() {
+    let h = CommandHarness()
+    h.connect()
+    let name = Array("Redmi Buds 6 Lite".utf8)
+    h.receive(Message(type: .response, opcode: .getDeviceInfo, sequence: 0,
+                      payload: [UInt8(name.count + 1), 0] + name))
+    h.model.applyCustomCurve(.flat)
+    #expect(h.model.equalizerApplyingTitle != nil)
+    let slot = h.frames.last![7]
+    h.model.setEqualizerPreset(.bass)
+    h.accepts = [false, true] // custom curve fails; queued firmware preset succeeds
+    h.receive(Message(type: .response, opcode: .setConfig, sequence: slot))
+    #expect(h.accepts.isEmpty && !h.model.equalizerChangeFailed)
+    let preset = h.frames.last![7]
+    h.receive(Message(type: .response, opcode: .setConfig, sequence: preset))
+    h.receive(Message(type: .response, opcode: .getConfig, sequence: h.frames.last![7],
+                      payload: [3, 0, 7, EqualizerPreset.bass.rawValue]))
+    #expect(h.model.state.equalizerPreset == .bass && h.model.equalizerApplyingTitle == nil)
+}
+
+@Test @MainActor func findTracksAcceptedStopWhenSubsequentStartFails() {
+    let h = CommandHarness()
+    h.connect()
+    h.model.toggleFind(.left)
+    #expect(h.model.findingTarget == .left)
+    h.accepts = [true, false]
+    h.model.toggleFind(.right)
+    #expect(h.model.findingTarget == nil && h.model.commandError != nil)
 }
