@@ -200,8 +200,6 @@
 "Unknown" = "Bilinmiyor";
 "Bluetooth Settings…" = "Bluetooth Ayarları…";
 "Changing Bluetooth power…" = "Bluetooth durumu değiştiriliyor…";
-"Turn Off" = "Kapat";
-"Turning Bluetooth off disconnects all Bluetooth devices." = "Bluetooth'u kapatmak tüm Bluetooth aygıtlarının bağlantısını keser.";
 "Experimental power control requires blueutil. Use Bluetooth Settings instead." = "Deneysel güç denetimi blueutil gerektirir. Bluetooth Ayarları’nı kullanın.";
 "Bluetooth power command failed. Use Bluetooth Settings." = "Bluetooth komutu başarısız oldu. Bluetooth Ayarları’nı kullanın.";
 "The Mac did not confirm the change. Check Bluetooth Settings." = "Mac değişikliği doğrulamadı. Bluetooth Ayarları’nı kontrol edin.";

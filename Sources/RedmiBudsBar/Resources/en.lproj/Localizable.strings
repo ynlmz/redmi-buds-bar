@@ -200,8 +200,6 @@
 "Unknown" = "Unknown";
 "Bluetooth Settings…" = "Bluetooth Settings…";
 "Changing Bluetooth power…" = "Changing Bluetooth power…";
-"Turn Off" = "Turn Off";
-"Turning Bluetooth off disconnects all Bluetooth devices." = "Turning Bluetooth off disconnects all Bluetooth devices.";
 "Experimental power control requires blueutil. Use Bluetooth Settings instead." = "Experimental power control requires blueutil. Use Bluetooth Settings instead.";
 "Bluetooth power command failed. Use Bluetooth Settings." = "Bluetooth power command failed. Use Bluetooth Settings.";
 "The Mac did not confirm the change. Check Bluetooth Settings." = "The Mac did not confirm the change. Check Bluetooth Settings.";

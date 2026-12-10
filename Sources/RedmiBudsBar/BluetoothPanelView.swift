@@ -6,7 +6,6 @@ struct BluetoothPanelView: View {
     let model: BudsViewModel
     let onHeight: (CGFloat) -> Void
     @AppStorage(Blueutil.preferenceKey) private var experimentalPower = false
-    @State private var powerIntent = BluetoothPanelPowerIntent()
 
     var body: some View {
         let groups = BluetoothMenuDevice.groups(controller.devices)
@@ -17,21 +16,9 @@ struct BluetoothPanelView: View {
             HStack {
                 Text(tr("Bluetooth")).font(.title3.weight(.semibold))
                 Spacer()
-                BluetoothPanelPowerSwitch(state: powerState, confirmingOff: powerIntent.confirmsOff) { desired in
-                    if let requested = powerIntent.select(desired, state: powerState) { controller.changePower(requested) }
+                BluetoothPanelPowerSwitch(state: powerState) { desired in
+                    if let requested = powerState.request(for: desired) { controller.changePower(requested) }
                 }
-            }
-            if powerIntent.confirmsOff {
-                VStack(alignment: .leading, spacing: 7) {
-                    Text(tr("Turning Bluetooth off disconnects all Bluetooth devices.")).font(.caption)
-                    HStack {
-                        Spacer()
-                        Button(tr("Cancel")) { powerIntent.cancel() }
-                        Button(tr("Turn Off"), role: .destructive) {
-                            if let requested = powerIntent.confirm(state: powerState) { controller.changePower(requested) }
-                        }
-                    }.controlSize(.small)
-                }.padding(8).background(.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 9))
             }
             if experimentalPower && !helperAvailable {
                 Text(tr("Experimental power control requires blueutil. Use Bluetooth Settings instead."))
@@ -75,8 +62,6 @@ struct BluetoothPanelView: View {
         .padding(15)
         .onGeometryChange(for: CGFloat.self) { $0.size.height.rounded(.up) } action: { onHeight($0) }
         .environment(\.locale, Localizer.shared.locale)
-        .onChange(of: controller.powered) { _, _ in powerIntent.cancel() }
-        .onChange(of: helperAvailable) { _, available in if !available { powerIntent.cancel() } }
     }
 
     @State private var listHeight: CGFloat = 160
@@ -115,7 +100,7 @@ struct BluetoothPanelView: View {
                     controller.changeConnection(.init(id: device.id, connect: !device.connected))
                 }
                 .controlSize(.small)
-                .disabled(controller.powered != true || pending != nil || controller.powerControl.target != nil || powerIntent.confirmsOff)
+                .disabled(controller.powered != true || pending != nil || controller.powerControl.target != nil)
                 .accessibilityLabel(tr("%@ %@", device.connected ? tr("Disconnect") : tr("Connect"), device.name))
             }
         }.padding(.horizontal, 9).padding(.vertical, 7)

@@ -9,31 +9,14 @@ struct BluetoothPanelPowerState {
 
     var showsSwitch: Bool { available && observed != nil }
     var canChange: Bool { showsSwitch && !powerPending && !devicePending }
-}
-
-struct BluetoothPanelPowerIntent {
-    private(set) var confirmsOff = false
-
-    /// Turning on is direct; turning off always asks separately.
-    mutating func select(_ desired: Bool, state: BluetoothPanelPowerState) -> Bool? {
-        guard state.canChange, !confirmsOff, let observed = state.observed, desired != observed else { return nil }
-        if desired { return true }
-        confirmsOff = true
-        return nil
+    func request(for desired: Bool) -> Bool? {
+        guard canChange, let observed, desired != observed else { return nil }
+        return desired
     }
-
-    mutating func confirm(state: BluetoothPanelPowerState) -> Bool? {
-        defer { confirmsOff = false }
-        guard confirmsOff, state.canChange, state.observed == true else { return nil }
-        return false
-    }
-
-    mutating func cancel() { confirmsOff = false }
 }
 
 struct BluetoothPanelPowerSwitch: View {
     let state: BluetoothPanelPowerState
-    let confirmingOff: Bool
     let select: (Bool) -> Void
 
     var body: some View {
@@ -49,7 +32,7 @@ struct BluetoothPanelPowerSwitch: View {
                     .toggleStyle(.switch)
                     .tint(Theme.accent)
                     .controlSize(.small)
-                    .disabled(!state.canChange || confirmingOff)
+                    .disabled(!state.canChange)
                     .accessibilityLabel(tr("Bluetooth power"))
             } else if !state.powerPending {
                 Image(systemName: state.observed == nil ? "circle.dotted" : "circle.fill")

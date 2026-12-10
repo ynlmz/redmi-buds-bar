@@ -7,28 +7,37 @@ private func state(_ observed: Bool?, available: Bool = true, powerPending: Bool
     .init(observed: observed, available: available, powerPending: powerPending, devicePending: devicePending)
 }
 
-@Test func switchNeverOptimisticallyChangesAndOffRequiresConfirmation() {
-    var intent = BluetoothPanelPowerIntent()
+@Test func switchSendsAnExplicitTargetWithoutChangingObservedState() {
     let on = state(true)
-    #expect(intent.select(false, state: on) == nil)
-    #expect(intent.confirmsOff && on.observed == true)
-    intent.cancel()
-    #expect(!intent.confirmsOff && intent.confirm(state: on) == nil && on.observed == true)
-    _ = intent.select(false, state: on)
-    #expect(intent.confirm(state: on) == false && !intent.confirmsOff)
-    #expect(intent.select(true, state: state(false)) == true)
+    #expect(on.request(for: false) == false && on.observed == true)
+    #expect(on.request(for: true) == nil)
+    #expect(state(false).request(for: true) == true)
 }
 
-@Test func unavailablePendingAndChangedPowerCannotSendARequest() {
-    var intent = BluetoothPanelPowerIntent()
+@Test func unavailableOrPendingPowerCannotSendARequest() {
     for unavailable in [state(nil), state(true, available: false)] {
-        #expect(!unavailable.showsSwitch && intent.select(false, state: unavailable) == nil)
+        #expect(!unavailable.showsSwitch && unavailable.request(for: false) == nil)
     }
     for pending in [state(true, powerPending: true), state(true, devicePending: true)] {
-        #expect(pending.showsSwitch && intent.select(false, state: pending) == nil)
+        #expect(pending.showsSwitch && pending.request(for: false) == nil)
     }
-    _ = intent.select(false, state: state(true))
-    #expect(intent.confirm(state: state(false)) == nil && !intent.confirmsOff)
+}
+
+@Test @MainActor func explicitOffUsesRunnerOnlyOnceAndWaitsForRadioReadback() async throws {
+    let power = BluetoothPowerControl()
+    let on = state(true)
+    var requests = [Bool]()
+    let run: (Bool) async -> Bool = { requests.append($0); return true }
+    let target = try #require(on.request(for: false))
+    power.request(target, current: on.observed, permitted: true, run: run, readOnce: { nil })
+    power.request(target, current: on.observed, permitted: true, run: run, readOnce: { nil })
+    #expect(power.target == false && on.observed == true)
+    let end = ContinuousClock.now.advanced(by: .seconds(1))
+    while requests.isEmpty && ContinuousClock.now < end { try await Task.sleep(for: .milliseconds(3)) }
+    #expect(requests == [false] && power.target == false)
+    power.observe(false)
+    while power.target != nil && ContinuousClock.now < end { try await Task.sleep(for: .milliseconds(3)) }
+    #expect(power.target == nil && power.failure == nil)
 }
 
 @Test @MainActor func nativeBluetoothPowerSwitchRendersInPanelHeader() throws {
@@ -37,7 +46,7 @@ private func state(_ observed: Bool?, available: Bool = true, powerPending: Bool
             let view = HStack {
                 Text("Bluetooth").font(.title3.weight(.semibold))
                 Spacer()
-                BluetoothPanelPowerSwitch(state: sample, confirmingOff: false) { _ in }
+                BluetoothPanelPowerSwitch(state: sample) { _ in }
             }
             .padding(15).frame(width: Theme.panelWidth).environment(\.colorScheme, appearance)
             let image = try #require(ImageRenderer(content: view).cgImage)
