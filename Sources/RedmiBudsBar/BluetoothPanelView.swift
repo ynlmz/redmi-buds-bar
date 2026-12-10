@@ -12,7 +12,7 @@ struct BluetoothPanelView: View {
         let helperAvailable = experimentalPower && controller.helperAvailable
         let powerState = BluetoothPanelPowerState(observed: controller.powered, optedIn: experimentalPower, helperAvailable: helperAvailable,
             powerPending: controller.powerControl.target != nil, devicePending: controller.requests.pending != nil)
-        VStack(alignment: .leading, spacing: 12) {
+        BluetoothPanelChrome(onHeight: onHeight) {
             HStack {
                 Text(tr("Bluetooth")).font(.title3.weight(.semibold))
                 Spacer()
@@ -59,8 +59,6 @@ struct BluetoothPanelView: View {
                     .help(tr("Open RedmiBudsBar"))
             }
         }
-        .padding(15)
-        .onGeometryChange(for: CGFloat.self) { $0.size.height.rounded(.up) } action: { onHeight($0) }
         .environment(\.locale, Localizer.shared.locale)
     }
 
@@ -113,5 +111,22 @@ struct BluetoothPanelView: View {
             return tr("L %d%%  ·  R %d%%", left, right)
         }
         return device.connected ? tr("Connected") : tr("Not connected")
+    }
+}
+
+
+/// Keep the panel's ideal height separate from its viewport. The host may be
+/// taller during resize/open, so pin content to the top instead of centering it.
+struct BluetoothPanelChrome<Content: View>: View {
+    static var topInset: CGFloat { 12 }
+    let onHeight: (CGFloat) -> Void
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12, content: content)
+            .padding(.top, Self.topInset)
+            .padding([.horizontal, .bottom], 15)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height.rounded(.up) } action: { onHeight($0) }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 }
