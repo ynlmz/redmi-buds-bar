@@ -25,7 +25,7 @@
 "Extras" = "Extras";
 "Find my earbuds" = "Buscar mis auriculares";
 "Gestures" = "Gestos";
-"Language" = "Idioma";
+"App language" = "Idioma de la app";
 "Launch at login" = "Abrir al iniciar sesión";
 "Left" = "Izquierdo";
 "Light" = "Ligera";
@@ -60,7 +60,8 @@
 "Standard" = "Estándar";
 "Stop" = "Detener";
 "Switch to noise cancelling for immersion" = "Activar la cancelación de ruido para mayor inmersión";
-"System" = "Sistema";
+"Follow System" = "Usar idioma del sistema";
+"System (%@)" = "Sistema (%@)";
 "Transparency" = "Transparencia";
 "Transparency / Off" = "Transparencia / Desactivado";
 "Transparency type" = "Tipo de transparencia";

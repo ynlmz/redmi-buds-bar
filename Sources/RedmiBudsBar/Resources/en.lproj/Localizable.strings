@@ -25,7 +25,7 @@
 "Extras" = "Extras";
 "Find my earbuds" = "Find my earbuds";
 "Gestures" = "Gestures";
-"Language" = "Language";
+"App language" = "App language";
 "Launch at login" = "Launch at login";
 "Left" = "Left";
 "Light" = "Light";
@@ -60,7 +60,8 @@
 "Standard" = "Standard";
 "Stop" = "Stop";
 "Switch to noise cancelling for immersion" = "Switch to noise cancelling for immersion";
-"System" = "System";
+"Follow System" = "Follow System";
+"System (%@)" = "System (%@)";
 "Transparency" = "Transparency";
 "Transparency / Off" = "Transparency / Off";
 "Transparency type" = "Transparency type";

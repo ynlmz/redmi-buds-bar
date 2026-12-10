@@ -453,7 +453,6 @@ struct SettingsCard: View {
     @AppStorage("showBatteryInMenuBar") private var showBattery = true
     @AppStorage(BudsViewModel.lowBatteryDefaultsKey) private var lowBattery = true
     @ViewState private var launchAtLogin = LaunchAtLogin.isEnabled
-    @Bindable private var localizer = Localizer.shared
 
     var body: some View {
         Card(title: tr("Settings")) {
@@ -469,12 +468,7 @@ struct SettingsCard: View {
                     .pickerStyle(.menu)
                 }
             }
-            VStack(alignment: .leading, spacing: 4) {
-                Text(tr("Language")).font(.callout)
-                SegmentedControl(
-                    options: Localizer.Choice.allCases, selection: localizer.choice, title: { $0.title },
-                    onSelect: { localizer.choice = $0 })
-            }
+            AppLanguageSetting(localizer: .shared)
             SettingToggle(title: tr("Show app icon in menu bar"), isOn: showStatusIcon) { showStatusIcon = $0 }
             if showStatusIcon {
                 SettingToggle(title: tr("Show battery in menu bar"), isOn: showBattery) { showBattery = $0 }

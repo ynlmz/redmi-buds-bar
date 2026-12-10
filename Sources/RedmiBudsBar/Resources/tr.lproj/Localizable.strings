@@ -25,7 +25,7 @@
 "Extras" = "Ekstralar";
 "Find my earbuds" = "Kulaklıklarımı bul";
 "Gestures" = "Hareketler";
-"Language" = "Dil";
+"App language" = "Uygulama dili";
 "Launch at login" = "Oturum açınca başlat";
 "Left" = "Sol";
 "Light" = "Hafif";
@@ -60,7 +60,8 @@
 "Standard" = "Standart";
 "Stop" = "Durdur";
 "Switch to noise cancelling for immersion" = "Gürültü engellemeye geç";
-"System" = "Sistem";
+"Follow System" = "Sistem dilini kullan";
+"System (%@)" = "Sistem (%@)";
 "Transparency" = "Şeffaflık";
 "Transparency / Off" = "Şeffaflık / Kapalı";
 "Transparency type" = "Şeffaflık türü";

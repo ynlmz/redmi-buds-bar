@@ -32,7 +32,7 @@ final class Localizer: @unchecked Sendable {
         reload()
     }
 
-    /// The language code actually in use (`en` or `es`).
+    /// The supported language code actually in use.
     var resolvedLanguage: String {
         switch choice {
         case .english, .spanish, .turkish:

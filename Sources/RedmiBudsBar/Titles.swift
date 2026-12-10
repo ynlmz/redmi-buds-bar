@@ -125,14 +125,3 @@ extension AmbientSoundCycle {
         }
     }
 }
-
-extension Localizer.Choice {
-    var title: String {
-        switch self {
-        case .system: tr("System")
-        case .english: "English"
-        case .spanish: "Espa\u{00F1}ol"
-        case .turkish: "Türkçe"
-        }
-    }
-}
