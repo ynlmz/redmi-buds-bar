@@ -1,3 +1,4 @@
+import AppKit
 import BudsProtocol
 import Foundation
 import IOBluetooth
@@ -14,7 +15,13 @@ final class BudsViewModel {
         case connected
     }
 
-    private(set) var connection: Connection = .deviceNotFound
+    private(set) var connection: Connection = .deviceNotFound {
+        didSet {
+            guard connection != oldValue else { return }
+            if connection == .connected { reconnectBackoff.reset() }
+            reconcileRetryTimer()
+        }
+    }
     private(set) var state = DeviceState()
     private(set) var lastError: String?
     private(set) var deviceName = "REDMI Buds"
@@ -59,6 +66,10 @@ final class BudsViewModel {
     private var session = BudsSession()
     private var controlModel: BudsModel.Identifier = .generic
     private var retryTimer: Timer?
+    private var reconnectBackoff = ReconnectBackoff()
+    private var connectSettleTask: Task<Void, Never>?
+    private var reconnectWakeObserver: Any?
+    private var watchForReconnect = false
     private var connectionTimeout: Task<Void, Never>?
     private var noiseModeTimeout: Task<Void, Never>?
     private var equalizerTimeout: Task<Void, Never>?
@@ -78,8 +89,11 @@ final class BudsViewModel {
         }
         connectNotification = IOBluetoothDevice.register(
             forConnectNotifications: observer, selector: #selector(NotificationBridge.deviceConnected(_:device:)))
-        retryTimer = Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { [weak self] _ in
-            onMain { self?.retryIfNeeded() }
+        watchForReconnect = true
+        reconnectWakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in self?.retryAfterWake() }
         }
         attemptConnection(force: false)
     }
@@ -89,6 +103,7 @@ final class BudsViewModel {
     /// Manual "Reconnect": drops the current channel (if any) and tries again regardless of ACL state.
     func reconnect() {
         Log.app.info("Manual reconnect requested")
+        resetReconnectWatch()
         transport.disconnect()
         resetControlChanges()
         connection = .disconnected
@@ -99,6 +114,7 @@ final class BudsViewModel {
     func selectDevice(_ id: String) {
         guard id != selectedDeviceID else { return }
         UserDefaults.standard.set(id, forKey: Self.selectedDeviceKey)
+        resetReconnectWatch()
         transport.disconnect()
         resetControlChanges()
         if let notification = disconnectNotification { notification.unregister() }
@@ -109,17 +125,67 @@ final class BudsViewModel {
         attemptConnection(force: true)
     }
 
-    private func retryIfNeeded() {
-        guard connection != .connected, connection != .connecting else { return }
+    func stopBackgroundReconnects() {
+        watchForReconnect = false
+        resetReconnectWatch()
+        if let reconnectWakeObserver {
+            NSWorkspace.shared.notificationCenter.removeObserver(reconnectWakeObserver)
+            self.reconnectWakeObserver = nil
+        }
+        connectNotification?.unregister()
+        connectNotification = nil
+        disconnectNotification?.unregister()
+        disconnectNotification = nil
+    }
+
+    private func resetReconnectWatch() {
+        retryTimer?.invalidate()
+        retryTimer = nil
+        connectSettleTask?.cancel()
+        connectSettleTask = nil
+        reconnectBackoff.reset()
+    }
+
+    private func reconcileRetryTimer() {
+        guard watchForReconnect, connection != .connected, connection != .connecting,
+              connectSettleTask == nil else {
+            retryTimer?.invalidate()
+            retryTimer = nil
+            return
+        }
+        guard retryTimer == nil else { return }
+        let delay = TimeInterval(reconnectBackoff.nextDelay())
+        let timer = Timer(timeInterval: delay, repeats: false) { [weak self] fired in
+            onMain {
+                guard let self, self.retryTimer === fired else { return }
+                self.retryTimer = nil
+                self.attemptConnection(force: false)
+            }
+        }
+        timer.tolerance = min(5, delay * 0.1)
+        retryTimer = timer
+        RunLoop.main.add(timer, forMode: .common)
+    }
+
+    private func retryAfterWake() {
+        guard watchForReconnect, connection != .connected, connection != .connecting else { return }
+        // A connect event already waiting for the buds to expose their services takes priority.
+        guard connectSettleTask == nil else { return }
+        resetReconnectWatch()
         attemptConnection(force: false)
     }
 
     private func deviceDidConnect() {
         Log.app.info("Bluetooth device connected notification")
-        guard connection != .connected, connection != .connecting else { return }
-        // Give the earbuds a moment to bring up their services before opening the control channel.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
-            MainActor.assumeIsolated { self?.attemptConnection(force: false) }
+        guard watchForReconnect, connection != .connected, connection != .connecting,
+              connectSettleTask == nil else { return }
+        resetReconnectWatch()
+        // Preserve the existing short service warm-up, independent of the fallback backoff.
+        connectSettleTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(2))
+            guard !Task.isCancelled, let self else { return }
+            self.connectSettleTask = nil
+            self.attemptConnection(force: false)
         }
     }
 
@@ -136,6 +202,7 @@ final class BudsViewModel {
 
     private func attemptConnection(force: Bool) {
         guard connection != .connected, connection != .connecting else { return }
+        defer { reconcileRetryTimer() }
         let paired = RFCOMMTransport.pairedBuds()
         let candidates = paired.map(\.candidate)
         if pairedDevices != candidates { pairedDevices = candidates }

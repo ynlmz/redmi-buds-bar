@@ -75,6 +75,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         noiseShortcut.stop()
         bluetoothStatus.stop()
+        model?.stopBackgroundReconnects()
     }
 
     // MARK: Status item
