@@ -26,7 +26,9 @@ final class RFCOMMTransport: NSObject, IOBluetoothRFCOMMChannelDelegate {
     private var channel: IOBluetoothRFCOMMChannel?
     private var sdpTimeout: Timer?
     private let discovery = DiscoveryAttempt()
-    private var discoveryReceiver: SDPReceiver?
+    // The SDK promises completion for a successfully started query but does not document
+    // retaining the target. Keep each target alive even when its attempt has been abandoned.
+    private var discoveryReceivers: [UUID: SDPReceiver] = [:]
     private(set) var isOpening = false
 
     var isOpen: Bool { channel != nil && !isOpening }
@@ -49,13 +51,18 @@ final class RFCOMMTransport: NSObject, IOBluetoothRFCOMMChannelDelegate {
 
         let attempt = discovery.begin()
         let receiver = SDPReceiver { [weak self] device, status in
-            onMain { self?.handleSDPComplete(device, status: status, attempt: attempt) }
+            onMain {
+                guard let self else { return }
+                self.discoveryReceivers.removeValue(forKey: attempt)
+                self.handleSDPComplete(device, status: status, attempt: attempt)
+            }
         }
-        discoveryReceiver = receiver
+        discoveryReceivers[attempt] = receiver
         let status = device.performSDPQuery(receiver)
         // A synchronous completion may already have claimed this attempt.
         guard discovery.isCurrent(attempt) else { return }
         if status != kIOReturnSuccess {
+            discoveryReceivers.removeValue(forKey: attempt)
             Log.transport.error("SDP query failed to start (\(status)); using channel \(self.fallbackChannelID)")
             guard discovery.claim(attempt) else { return }
             openChannel(fallbackChannelID)
@@ -116,7 +123,6 @@ final class RFCOMMTransport: NSObject, IOBluetoothRFCOMMChannelDelegate {
 
     func disconnect() {
         discovery.cancel()
-        discoveryReceiver = nil
         sdpTimeout?.invalidate()
         isOpening = false
         if let channel {
