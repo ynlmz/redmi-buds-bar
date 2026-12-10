@@ -1,3 +1,4 @@
+import AppKit
 import BudsProtocol
 import Foundation
 import IOBluetooth
@@ -14,9 +15,15 @@ final class BudsViewModel {
         case connected
     }
 
-    private(set) var connection: Connection = .deviceNotFound
+    private(set) var connection: Connection = .deviceNotFound {
+        didSet {
+            guard connection != oldValue else { return }
+            coordinator.stateChanged(connection)
+        }
+    }
     private(set) var state = DeviceState()
     private(set) var lastError: String?
+    private(set) var commandError: String?
     private(set) var deviceName = "REDMI Buds"
     /// All paired REDMI Buds devices (the Settings picker appears when there is more than one).
     private(set) var pairedDevices: [DeviceCandidate] = []
@@ -55,31 +62,39 @@ final class BudsViewModel {
     /// Capabilities of the model resolved from the device name (the name reported by the earbuds wins).
     var budsModel: BudsModel { BudsModel.resolve(name: state.name ?? deviceName) }
 
-    private let transport = RFCOMMTransport()
+    private let transport: RFCOMMTransport
+    private let writeFrame: ([UInt8]) -> Bool
     private var session = BudsSession()
     private var controlModel: BudsModel.Identifier = .generic
-    private var retryTimer: Timer?
-    private var connectionTimeout: Task<Void, Never>?
+    private let coordinator: ConnectionCoordinator
+    private var reconnectWakeObserver: Any?
     private var noiseModeTimeout: Task<Void, Never>?
     private var equalizerTimeout: Task<Void, Never>?
     private var connectNotification: IOBluetoothUserNotification?
-    private var disconnectNotification: IOBluetoothUserNotification?
+    private let disconnectWatch = DisconnectWatch()
     private var observer: NotificationBridge?
     private var lowBatteryMonitor = LowBatteryMonitor(threshold: 15)
 
-    init() {
+    init(transport: RFCOMMTransport = RFCOMMTransport(), monitorConnections: Bool = true,
+         writeFrame: (([UInt8]) -> Bool)? = nil) {
+        self.coordinator = ConnectionCoordinator(schedule: ConnectionCoordinator.systemSchedule)
+        self.transport = transport
+        self.writeFrame = writeFrame ?? transport.write
         transport.onEvent = { [weak self] event in
             onMain { self?.handle(event) }
         }
+        coordinator.attempt = { [weak self] in self?.attemptConnection(force: false) }
+        guard monitorConnections else { return }
         observer = NotificationBridge { [weak self] in
-            onMain { self?.deviceDidConnect() }
-        } onDisconnect: { [weak self] in
-            onMain { self?.deviceDidDisconnect() }
+            onMain { self?.coordinator.connectedNotice() }
         }
         connectNotification = IOBluetoothDevice.register(
             forConnectNotifications: observer, selector: #selector(NotificationBridge.deviceConnected(_:device:)))
-        retryTimer = Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { [weak self] _ in
-            onMain { self?.retryIfNeeded() }
+        coordinator.start()
+        reconnectWakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in self?.coordinator.woke() }
         }
         attemptConnection(force: false)
     }
@@ -89,6 +104,8 @@ final class BudsViewModel {
     /// Manual "Reconnect": drops the current channel (if any) and tries again regardless of ACL state.
     func reconnect() {
         Log.app.info("Manual reconnect requested")
+        coordinator.reset()
+        coordinator.endHandshake()
         transport.disconnect()
         resetControlChanges()
         connection = .disconnected
@@ -99,35 +116,33 @@ final class BudsViewModel {
     func selectDevice(_ id: String) {
         guard id != selectedDeviceID else { return }
         UserDefaults.standard.set(id, forKey: Self.selectedDeviceKey)
+        coordinator.reset()
+        coordinator.endHandshake()
         transport.disconnect()
         resetControlChanges()
-        if let notification = disconnectNotification { notification.unregister() }
-        disconnectNotification = nil
+        disconnectWatch.clear()
         state = DeviceState()
         findingTarget = nil
         connection = .disconnected
         attemptConnection(force: true)
     }
 
-    private func retryIfNeeded() {
-        guard connection != .connected, connection != .connecting else { return }
-        attemptConnection(force: false)
-    }
-
-    private func deviceDidConnect() {
-        Log.app.info("Bluetooth device connected notification")
-        guard connection != .connected, connection != .connecting else { return }
-        // Give the earbuds a moment to bring up their services before opening the control channel.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
-            MainActor.assumeIsolated { self?.attemptConnection(force: false) }
+    func stopBackgroundReconnects() {
+        coordinator.stop()
+        if let reconnectWakeObserver {
+            NSWorkspace.shared.notificationCenter.removeObserver(reconnectWakeObserver)
+            self.reconnectWakeObserver = nil
         }
+        connectNotification?.unregister()
+        connectNotification = nil
+        disconnectWatch.clear()
     }
 
-    private func deviceDidDisconnect() {
+    private func deviceDidDisconnect(_ device: IOBluetoothDevice) {
         Log.app.info("Bluetooth device disconnected notification")
-        if let device = transport.device, !device.isConnected() {
+        if !device.isConnected() {
             transport.disconnect()
-            connectionTimeout?.cancel()
+            coordinator.endHandshake()
             resetControlChanges()
             connection = .disconnected
             findingTarget = nil
@@ -136,18 +151,20 @@ final class BudsViewModel {
 
     private func attemptConnection(force: Bool) {
         guard connection != .connected, connection != .connecting else { return }
+        defer { coordinator.reconcile() }
         let paired = RFCOMMTransport.pairedBuds()
         let candidates = paired.map(\.candidate)
         if pairedDevices != candidates { pairedDevices = candidates }
         let preferred = UserDefaults.standard.string(forKey: Self.selectedDeviceKey)
         guard let choice = DeviceSelection.choose(from: pairedDevices, preferredID: preferred),
               let device = paired.first(where: { $0.candidate.id == choice.id })?.device else {
+            disconnectWatch.clear()
             connection = .deviceNotFound
             return
         }
         selectedDeviceID = choice.id
         deviceName = device.name ?? deviceName
-        observeDisconnect(of: device)
+        observeDisconnect(of: device, id: choice.id)
         guard force || device.isConnected() else {
             connection = .disconnected
             return
@@ -157,10 +174,8 @@ final class BudsViewModel {
         lastError = nil
         controlModel = BudsModel.resolve(name: deviceName).id
         session = BudsSession(model: controlModel)
-        connectionTimeout?.cancel()
-        connectionTimeout = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(20))
-            guard !Task.isCancelled, let self, self.connection == .connecting else { return }
+        coordinator.beginHandshake { [weak self] in
+            guard let self, self.connection == .connecting else { return }
             Log.transport.error("No control session response before timeout")
             self.transport.disconnect()
             self.handle(.failed(tr("Control connection timed out.")))
@@ -168,10 +183,13 @@ final class BudsViewModel {
         transport.connect(to: device, model: controlModel)
     }
 
-    private func observeDisconnect(of device: IOBluetoothDevice) {
-        guard disconnectNotification == nil, let observer else { return }
-        disconnectNotification = device.register(
-            forDisconnectNotification: observer, selector: #selector(NotificationBridge.deviceDisconnected(_:device:)))
+    private func observeDisconnect(of device: IOBluetoothDevice, id: String) {
+        disconnectWatch.select(id, register: { callback in
+            let receiver = DisconnectReceiver { reported in onMain { callback(reported) } }
+            guard let token = device.register(forDisconnectNotification: receiver,
+                    selector: #selector(DisconnectReceiver.disconnected(_:device:))) else { return nil }
+            return { withExtendedLifetime(receiver) { token.unregister() } }
+        }, onDisconnect: { [weak self] in self?.deviceDidDisconnect(device) })
     }
 
     private func handle(_ event: RFCOMMTransport.Event) {
@@ -182,15 +200,19 @@ final class BudsViewModel {
         case .data(let bytes):
             Log.protocolLog.debug("RX \(bytes.hexString, privacy: .public)")
             let output = session.receive(bytes)
-            for frame in output.outgoing { send(frame) }
+            var rejectedEQStage = false
+            for (index, frame) in output.outgoing.enumerated() {
+                if !send(frame), output.equalizerCurveWriteIndices.contains(index) { rejectedEQStage = true }
+            }
+            if rejectedEQStage { failEqualizerChange() }
             for event in output.events { apply(event) }
         case .closed:
-            connectionTimeout?.cancel()
+            coordinator.endHandshake()
             resetControlChanges()
             connection = .disconnected
             findingTarget = nil
         case .failed(let message):
-            connectionTimeout?.cancel()
+            coordinator.endHandshake()
             resetControlChanges()
             lastError = message
             connection = .disconnected
@@ -201,7 +223,7 @@ final class BudsViewModel {
         switch event {
         case .authenticated:
             connection = .connected
-            connectionTimeout?.cancel()
+            coordinator.endHandshake()
             Log.protocolLog.info("Authenticated")
         case .unhandled(let message):
             Log.protocolLog.notice("Unhandled frame: \(message.encode().hexString, privacy: .public)")
@@ -264,7 +286,7 @@ final class BudsViewModel {
         }
         if case .deviceInfo = event, connection == .connecting {
             connection = .connected
-            connectionTimeout?.cancel()
+            coordinator.endHandshake()
             Log.protocolLog.info("Device info received; control session connected")
         }
         if case .config(let updates) = event {
@@ -320,25 +342,45 @@ final class BudsViewModel {
         }
     }
 
-    private func send(_ frame: [UInt8]) {
+    @discardableResult
+    private func send(_ frame: [UInt8]) -> Bool {
         Log.protocolLog.debug("TX \(frame.hexString, privacy: .public)")
-        if !transport.write(frame) {
+        guard writeFrame(frame) else {
             Log.protocolLog.error("Dropped frame (channel not writable)")
+            commandError = tr("Could not send a command to the earbuds.")
+            return false
         }
+        return true
     }
 
-    private func run(_ command: Command) {
-        guard connection == .connected else { return }
-        for frame in session.send(command) { send(frame) }
+    @discardableResult
+    private func run(_ command: Command) -> Bool {
+        guard connection == .connected else { return false }
+        var accepted = true
+        for frame in session.send(command) { if !send(frame) { accepted = false } }
+        return accepted
     }
 
-    // MARK: User actions (optimistic local update, then confirmation from the earbuds)
+    // A local write is not a device confirmation. Read just the changed setting once.
+    private func change(_ command: Command, reading key: ConfigCode) {
+        if run(command) { commandError = nil; run(.requestConfig([key])) }
+    }
+
+    // MARK: User actions (device-reported state remains authoritative)
 
     func setNoiseMode(_ mode: AmbientSoundMode) {
         guard connection == .connected,
               noiseModeChange.begin(mode, current: state.noiseMode) else { return }
+        guard run(.setNoiseMode(mode)) else {
+            noiseModeChange.expire()
+            if shortcutChangePending {
+                shortcutChangePending = false
+                shortcutFeedback?(commandError ?? tr("Noise mode change not confirmed"))
+            }
+            return
+        }
+        commandError = nil
         verifyNoiseMode()
-        run(.setNoiseMode(mode))
     }
 
     func toggleNoiseModeFromShortcut() {
@@ -373,6 +415,7 @@ final class BudsViewModel {
     }
 
     private func resetControlChanges() {
+        commandError = nil
         noiseModeTimeout?.cancel()
         noiseModeChange = .idle
         if shortcutChangePending {
@@ -387,13 +430,11 @@ final class BudsViewModel {
     }
 
     func setNoiseCancellingStrength(_ value: NoiseCancellingStrength) {
-        state.noiseCancellingStrength = value
-        run(.setNoiseCancellingStrength(value))
+        change(.setNoiseCancellingStrength(value), reading: .effectStrength)
     }
 
     func setTransparencyStrength(_ value: TransparencyStrength) {
-        state.transparencyStrength = value
-        run(.setTransparencyStrength(value))
+        change(.setTransparencyStrength(value), reading: .effectStrength)
     }
 
     func setEqualizerPreset(_ value: EqualizerPreset) {
@@ -401,41 +442,31 @@ final class BudsViewModel {
     }
 
     func setAdaptiveNoiseCancelling(_ on: Bool) {
-        state.adaptiveNoiseCancelling = on
-        run(.setBoolean(.adaptiveNoiseCancelling, on))
+        change(.setBoolean(.adaptiveNoiseCancelling, on), reading: .adaptiveNoiseCancelling)
     }
 
     func setAdaptiveSound(_ on: Bool) {
-        state.adaptiveSound = on
-        run(.setBoolean(.adaptiveSound, on))
+        change(.setBoolean(.adaptiveSound, on), reading: .adaptiveSound)
     }
 
     func setAutoAnswer(_ on: Bool) {
-        state.autoAnswer = on
-        run(.setBoolean(.autoAnswer, on))
+        change(.setBoolean(.autoAnswer, on), reading: .autoAnswer)
     }
 
     func setDoubleConnection(_ on: Bool) {
-        state.doubleConnection = on
-        run(.setBoolean(.doubleConnection, on))
+        change(.setBoolean(.doubleConnection, on), reading: .doubleConnection)
     }
 
     func setWearingDetection(_ on: Bool) {
-        state.wearingDetection = on
-        run(.setWearingDetection(on))
+        change(.setWearingDetection(on), reading: .earDetection)
     }
 
     func setGesture(tap: TapType, position: EarbudPosition, action: UInt8) {
-        if let index = state.gestures.firstIndex(where: { $0.tap == tap }) {
-            if position == .left { state.gestures[index].left = action } else { state.gestures[index].right = action }
-        }
-        run(.setGesture(tap: tap, position: position, action: action))
+        change(.setGesture(tap: tap, position: position, action: action), reading: .gestures)
     }
 
     func setAmbientSoundCycle(position: EarbudPosition, cycle: AmbientSoundCycle) {
-        let current = state.ambientSoundCycle
-        state.ambientSoundCycle = (position == .left ? cycle : current?.left, position == .right ? cycle : current?.right)
-        run(.setAmbientSoundCycle(position: position, cycle: cycle))
+        change(.setAmbientSoundCycle(position: position, cycle: cycle), reading: .longGestures)
     }
 
     func applyCustomPreset(_ preset: CustomEqualizerPreset) {
@@ -469,15 +500,22 @@ final class BudsViewModel {
         equalizerTimeout = Task { [weak self] in
             try? await Task.sleep(for: .seconds(3))
             guard !Task.isCancelled, let self else { return }
-            self.session.cancelEqualizerChange()
-            self.pendingEqualizer = nil
-            self.equalizerChangeFailed = true
-            self.sendQueuedEqualizer()
+            self.failEqualizerChange()
         }
+        let command: Command
         switch choice {
-        case .firmware(let preset): run(.setEqualizerPreset(preset))
-        case .curve(let curve, _): run(.setCustomEqualizer(curve))
+        case .firmware(let preset): command = .setEqualizerPreset(preset)
+        case .curve(let curve, _): command = .setCustomEqualizer(curve)
         }
+        if run(command) { commandError = nil } else { failEqualizerChange() }
+    }
+
+    private func failEqualizerChange() {
+        equalizerTimeout?.cancel()
+        session.cancelEqualizerChange()
+        pendingEqualizer = nil
+        equalizerChangeFailed = true
+        sendQueuedEqualizer()
     }
 
     private func sendQueuedEqualizer() {
@@ -498,11 +536,15 @@ final class BudsViewModel {
     func toggleFind(_ target: FindTarget) {
         guard connection == .connected else { return }
         if findingTarget == target {
-            findingTarget = nil
-            run(.stopFindEarbuds)
+            if run(.stopFindEarbuds) { findingTarget = nil; commandError = nil }
         } else {
-            findingTarget = target
-            run(.startFindEarbuds(target))
+            // The first frame stops the previous target; track each accepted command individually.
+            let frames = session.send(.startFindEarbuds(target))
+            for (index, frame) in frames.enumerated() {
+                guard send(frame) else { return }
+                findingTarget = index == 0 ? nil : target
+            }
+            commandError = nil
         }
     }
 
@@ -520,19 +562,22 @@ final class BudsViewModel {
 /// Objective-C target for IOBluetooth user notifications (selector based API).
 final class NotificationBridge: NSObject {
     private let onConnect: () -> Void
-    private let onDisconnect: () -> Void
 
-    init(onConnect: @escaping () -> Void, onDisconnect: @escaping () -> Void) {
+    init(onConnect: @escaping () -> Void) {
         self.onConnect = onConnect
-        self.onDisconnect = onDisconnect
     }
 
     @objc func deviceConnected(_ notification: IOBluetoothUserNotification, device: IOBluetoothDevice) {
         if BudsModel.isRedmiBuds(name: device.name) { onConnect() }
     }
 
-    @objc func deviceDisconnected(_ notification: IOBluetoothUserNotification, device: IOBluetoothDevice) {
-        if BudsModel.isRedmiBuds(name: device.name) { onDisconnect() }
+}
+
+private final class DisconnectReceiver: NSObject {
+    let callback: (String) -> Void
+    init(_ callback: @escaping (String) -> Void) { self.callback = callback }
+    @objc func disconnected(_ token: IOBluetoothUserNotification, device: IOBluetoothDevice) {
+        if let id = device.addressString ?? device.name { callback(id) }
     }
 }
 

@@ -25,6 +25,10 @@ final class RFCOMMTransport: NSObject, IOBluetoothRFCOMMChannelDelegate {
     private(set) var device: IOBluetoothDevice?
     private var channel: IOBluetoothRFCOMMChannel?
     private var sdpTimeout: Timer?
+    private let discovery = DiscoveryAttempt()
+    // The SDK promises completion for a successfully started query but does not document
+    // retaining the target. Keep each target alive even when its attempt has been abandoned.
+    private var discoveryReceivers: [UUID: SDPReceiver] = [:]
     private(set) var isOpening = false
 
     var isOpen: Bool { channel != nil && !isOpening }
@@ -45,26 +49,35 @@ final class RFCOMMTransport: NSObject, IOBluetoothRFCOMMChannelDelegate {
         isOpening = true
         Log.transport.info("Looking up SDP records for \(device.name ?? "?", privacy: .public)")
 
-        let status = device.performSDPQuery(self)
+        let attempt = discovery.begin()
+        let receiver = SDPReceiver { [weak self] device, status in
+            onMain {
+                guard let self else { return }
+                self.discoveryReceivers.removeValue(forKey: attempt)
+                self.handleSDPComplete(device, status: status, attempt: attempt)
+            }
+        }
+        discoveryReceivers[attempt] = receiver
+        let status = device.performSDPQuery(receiver)
+        // A synchronous completion may already have claimed this attempt.
+        guard discovery.isCurrent(attempt) else { return }
         if status != kIOReturnSuccess {
+            discoveryReceivers.removeValue(forKey: attempt)
             Log.transport.error("SDP query failed to start (\(status)); using channel \(self.fallbackChannelID)")
+            guard discovery.claim(attempt) else { return }
             openChannel(fallbackChannelID)
             return
         }
         sdpTimeout?.invalidate()
         sdpTimeout = Timer.scheduledTimer(withTimeInterval: 8, repeats: false) { [weak self] _ in
-            guard let self, self.isOpening, self.channel == nil else { return }
+            guard let self, self.discovery.claim(attempt), self.isOpening, self.channel == nil else { return }
             Log.transport.error("SDP query timed out; using channel \(self.fallbackChannelID)")
             self.openChannel(self.fallbackChannelID)
         }
     }
 
-    @objc func sdpQueryComplete(_ device: IOBluetoothDevice!, status: IOReturn) {
-        onMain { [self] in handleSDPComplete(device, status: status) }
-    }
-
-    private func handleSDPComplete(_ device: IOBluetoothDevice!, status: IOReturn) {
-        guard isOpening, channel == nil, let device, device === self.device else { return }
+    private func handleSDPComplete(_ device: IOBluetoothDevice!, status: IOReturn, attempt: UUID) {
+        guard isOpening, channel == nil, let device, device === self.device, discovery.claim(attempt) else { return }
         sdpTimeout?.invalidate()
         let fallback = fallbackChannelID
         let channelID = status == kIOReturnSuccess ? controlChannelID(in: device) : nil
@@ -109,6 +122,7 @@ final class RFCOMMTransport: NSObject, IOBluetoothRFCOMMChannelDelegate {
     }
 
     func disconnect() {
+        discovery.cancel()
         sdpTimeout?.invalidate()
         isOpening = false
         if let channel {
@@ -170,5 +184,28 @@ final class RFCOMMTransport: NSObject, IOBluetoothRFCOMMChannelDelegate {
             isOpening = false
             onEvent?(.closed)
         }
+    }
+}
+
+/// Exactly one SDP completion, start failure, or timeout can open the channel.
+final class DiscoveryAttempt {
+    private var current: UUID?
+    func begin() -> UUID { let id = UUID(); current = id; return id }
+    func isCurrent(_ id: UUID) -> Bool { current == id }
+    func claim(_ id: UUID) -> Bool {
+        guard isCurrent(id) else { return false }
+        current = nil
+        return true
+    }
+    func cancel() { current = nil }
+}
+
+/// A separate Objective-C target for each asynchronous query; its closure captures the attempt
+/// at registration rather than reading whichever attempt happens to be active at callback time.
+private final class SDPReceiver: NSObject {
+    let completion: (IOBluetoothDevice?, IOReturn) -> Void
+    init(_ completion: @escaping (IOBluetoothDevice?, IOReturn) -> Void) { self.completion = completion }
+    @objc func sdpQueryComplete(_ device: IOBluetoothDevice!, status: IOReturn) {
+        completion(device, status)
     }
 }

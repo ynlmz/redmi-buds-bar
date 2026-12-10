@@ -19,6 +19,7 @@ let package = Package(
             resources: [.process("Resources")],
             swiftSettings: [.swiftLanguageMode(.v5)]
         ),
+        .testTarget(name: "RedmiBudsBarTests", dependencies: ["RedmiBudsBar"], swiftSettings: [.swiftLanguageMode(.v5)]),
         .testTarget(name: "BudsProtocolTests", dependencies: ["BudsProtocol"]),
     ]
 )

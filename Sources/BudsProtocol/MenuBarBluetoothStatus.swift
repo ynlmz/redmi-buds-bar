@@ -14,3 +14,20 @@ public enum MenuBarBluetoothStatus: Equatable, Sendable {
         self == .connected && hasConnectedBuds && !optionHeld
     }
 }
+
+/// The event source is authoritative only after it reports a definite radio state.
+public enum BluetoothPowerObservation: Equatable, Sendable {
+    case awaitingEvent
+    case unavailable
+    case reported(isOn: Bool)
+
+    public var needsFallback: Bool {
+        if case .reported = self { return false }
+        return true
+    }
+
+    public func resolved(using fallback: () -> Bool?) -> Bool? {
+        if case .reported(let isOn) = self { return isOn }
+        return fallback()
+    }
+}

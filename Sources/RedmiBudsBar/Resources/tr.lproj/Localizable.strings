@@ -185,3 +185,5 @@
 "Shows the lower earbud charge." = "Şarjı daha düşük olan kulaklığın seviyesini gösterir.";
 "%@, Earbuds battery %@" = "%@, kulaklık pili %@";
 "%@: %@" = "%@: %@";
+
+"Could not send a command to the earbuds." = "Kulaklıklara komut gönderilemedi.";

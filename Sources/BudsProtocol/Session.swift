@@ -16,6 +16,9 @@ public enum BudsEvent: Equatable, Sendable {
 public struct SessionOutput: Equatable, Sendable {
     public var outgoing: [[UInt8]] = []
     public var events: [BudsEvent] = []
+    /// Failed writes at these offsets cannot produce an EQ acknowledgement. Other traffic in the
+    /// same batch, including unrelated notification ACKs, must not cancel pending EQ changes.
+    public fileprivate(set) var equalizerCurveWriteIndices: Set<Int> = []
 
     public init(outgoing: [[UInt8]] = [], events: [BudsEvent] = []) {
         self.outgoing = outgoing
@@ -151,6 +154,7 @@ public struct BudsSession: Sendable {
                     if case .customSlot(let curve) = write.stage {
                         // Do not write a curve while the device is still switching into its custom slot.
                         equalizerWrite = (builder.sequence, .curve)
+                        output.equalizerCurveWriteIndices.insert(output.outgoing.count)
                         output.outgoing += builder.frames(.setCustomEqualizer(curve))
                     } else {
                         equalizerWrite = nil

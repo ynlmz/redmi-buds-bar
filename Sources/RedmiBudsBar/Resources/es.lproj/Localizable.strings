@@ -185,3 +185,5 @@
 "Shows the lower earbud charge." = "Muestra la carga del auricular con menos batería.";
 "%@, Earbuds battery %@" = "%@, batería de los auriculares %@";
 "%@: %@" = "%@: %@";
+
+"Could not send a command to the earbuds." = "No se pudo enviar un comando a los auriculares.";
