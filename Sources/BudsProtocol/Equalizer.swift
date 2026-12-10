@@ -13,6 +13,14 @@ public struct EqualizerCurve: Equatable, Hashable, Sendable {
         self.gains = gains.map { min(max($0, Self.gainRange.lowerBound), Self.gainRange.upperBound) }
     }
 
+    /// Make a new draft with a single band changed, keeping all other gains intact.
+    public func settingGain(_ gain: Int, at index: Int) -> Self {
+        guard gains.indices.contains(index) else { return self }
+        var edited = gains
+        edited[index] = min(max(gain, Self.gainRange.lowerBound), Self.gainRange.upperBound)
+        return Self(gains: edited) ?? self
+    }
+
     /// Wire code of a gain: positive values as-is, negative values as `0x80 | magnitude`.
     public static func levelCode(for gain: Int) -> UInt8 {
         let clamped = min(max(gain, gainRange.lowerBound), gainRange.upperBound)

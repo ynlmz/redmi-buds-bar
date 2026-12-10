@@ -56,7 +56,7 @@ public struct BudsSession: Sendable {
         if isLite {
             return builder.frames(.requestDeviceInfo)
                 + builder.frames(.requestRunInfo)
-                + builder.frames(.requestConfig([.equalizerPreset]))
+                + builder.frames(.requestConfig([.equalizerPreset, .equalizerCurve]))
         }
         let challenge = makeChallenge()
         let message = builder.message(.authChallenge, payload: [0x01] + challenge)

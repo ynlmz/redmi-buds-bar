@@ -16,7 +16,7 @@ final class SessionTests: XCTestCase {
         XCTAssertEqual(session.begin(), [
             hex("fedcbac002000500ffffffffef"),
             hex("fedcbac009000501ffffffffef"),
-            hex("fedcbac0f30003020007ef"),
+            hex("fedcbac0f300050200070037ef"),
         ])
         let reply = session.receive(hex("fedcba00020007000004075f2cffef"))
         guard case .deviceInfo(let info)? = reply.events.first else { return XCTFail("expected device info") }
@@ -46,15 +46,31 @@ final class SessionTests: XCTestCase {
     }
 
     func testLiteCustomCurvesWriteAfterCustomSlotAcknowledgement() {
-        for preset in [CustomEqualizerPreset.vocalClarity, .bassBoost] {
+        let manual = EqualizerCurve.flat.settingGain(4, at: 0).settingGain(-3, at: 8)
+        for curve in [CustomEqualizerPreset.vocalClarity.curve, CustomEqualizerPreset.bassBoost.curve, manual] {
             var session = BudsSession(model: .buds6Lite)
             _ = session.begin()
-            XCTAssertEqual(session.send(.setCustomEqualizer(preset.curve)), [hex("fedcbac0f20005030300070aef")])
+            XCTAssertEqual(session.send(.setCustomEqualizer(curve)), [hex("fedcbac0f20005030300070aef")])
             XCTAssertTrue(session.receive(hex("fedcba00f200020002ef")).outgoing.isEmpty)
             let curveWrite = session.receive(hex("fedcba00f200020003ef")).outgoing
-            let expectedCurve = hex("fedcbac0f2002604") + preset.curve.encodePayload() + [0xEF]
+            let expectedCurve = hex("fedcbac0f2002604") + curve.encodePayload() + [0xEF]
             XCTAssertEqual(curveWrite, [expectedCurve])
             XCTAssertEqual(session.receive(hex("fedcba00f200020004ef")).outgoing, [hex("fedcbac0f300050500070037ef")])
+
+            var entry: [UInt8] = [0, 0, 0x37, 5, 0, 1, 0, 0, 0, 10]
+            for (frequency, gain) in zip(EqualizerCurve.bandFrequencies, curve.gains) {
+                entry += [UInt8(frequency >> 8), UInt8(frequency & 0xFF), EqualizerCurve.levelCode(for: gain)]
+            }
+            entry[0] = UInt8(entry.count - 1)
+            let payload = [UInt8(3), 0, 7, EqualizerPreset.custom.rawValue] + entry
+            let reported = Message(type: .unknown(0x00), opcode: .getConfig, sequence: 5, payload: payload)
+            var confirmed = DeviceState()
+            for event in session.receive(reported.encode()).events {
+                guard case .equalizerReadback = event else { return XCTFail("expected a tagged EQ readback") }
+                confirmed.apply(event, model: .buds6Lite)
+            }
+            XCTAssertEqual(confirmed.equalizerPreset, .custom)
+            XCTAssertEqual(confirmed.equalizerCurve, curve)
         }
     }
 

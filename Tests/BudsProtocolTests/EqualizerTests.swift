@@ -37,6 +37,16 @@ final class EqualizerTests: XCTestCase {
                        [6, -6, 0, 0, 0, 0, 0, 0, 0, 0])
     }
 
+    func testEditingSingleBandPreservesOtherGainsAndClamps() {
+        let baseline = CustomEqualizerPreset.vocalClarity.curve
+        let raised = baseline.settingGain(8, at: 6)
+        XCTAssertEqual(raised.gains[6], 6)
+        XCTAssertEqual(raised.settingGain(-8, at: 6).gains[6], -6)
+        XCTAssertEqual(raised.settingGain(baseline.gains[6], at: 6), baseline)
+        XCTAssertEqual(baseline.settingGain(4, at: -1), baseline)
+        XCTAssertEqual(baseline.settingGain(4, at: EqualizerCurve.bandFrequencies.count), baseline)
+    }
+
     /// Port of Gadgetbridge `encodeSetCustomEqualizer`: `24 00 37 05 01 01 0A` then (freq BE16, level) per band.
     func testCustomEqualizerPayloadLayout() {
         let curve = EqualizerCurve(gains: [-6, -3, 0, 1, 6, 0, 0, 0, 0, -1])!
