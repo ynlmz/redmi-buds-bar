@@ -37,21 +37,3 @@ import Testing
     requests.finish(b, succeeded: true, name: "B")
     #expect(requests.pending == nil && requests.failure == nil)
 }
-
-@Test @MainActor func createsNativeMenuWithOnlySupportedAudioActions() {
-    let controller = BluetoothDeviceMenu()
-    let rows = [
-        BluetoothMenuDevice(id: "1", name: "Buds", connected: true, supported: true),
-        BluetoothMenuDevice(id: "2", name: "Keyboard", connected: true, supported: false),
-        BluetoothMenuDevice(id: "3", name: "Speakers", connected: false, supported: true),
-    ]
-    let menu = controller.makeMenu(powered: true, devices: rows)
-    let items = menu.items.filter { !$0.isSeparatorItem }
-    #expect(items[2].title == "Buds")
-    #expect(items[2].submenu?.items.count == 1)
-    #expect(items[3].title == "Keyboard" && !items[3].isEnabled && items[3].submenu == nil)
-    #expect(items[5].title == "Speakers")
-    #expect(items[5].submenu?.items.count == 1)
-    let disabled = controller.makeMenu(powered: false, devices: rows)
-    #expect(disabled.items.allSatisfy { $0.submenu == nil })
-}

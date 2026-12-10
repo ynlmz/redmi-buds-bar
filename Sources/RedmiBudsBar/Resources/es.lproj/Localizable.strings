@@ -197,3 +197,17 @@
 "Paired Devices" = "Dispositivos enlazados";
 "No paired devices" = "No hay dispositivos enlazados";
 "Open Bluetooth Settings" = "Abrir ajustes de Bluetooth";
+"On" = "Activado";
+"Unknown" = "Desconocido";
+"Bluetooth Settings…" = "Ajustes de Bluetooth…";
+"Changing Bluetooth power…" = "Cambiando el estado de Bluetooth…";
+"Turn Off…" = "Desactivar…";
+"Turn On" = "Activar";
+"Turn Off" = "Desactivar";
+"Turning Bluetooth off disconnects all Bluetooth devices." = "Desactivar Bluetooth desconecta todos los dispositivos Bluetooth.";
+"Experimental power control requires blueutil. Use Bluetooth Settings instead." = "El control experimental requiere blueutil. Usa Ajustes de Bluetooth.";
+"Bluetooth power command failed. Use Bluetooth Settings." = "El comando de Bluetooth falló. Usa Ajustes de Bluetooth.";
+"The Mac did not confirm the change. Check Bluetooth Settings." = "El Mac no confirmó el cambio. Compruébalo en Ajustes de Bluetooth.";
+"Experimental Bluetooth power control" = "Control experimental de Bluetooth";
+"Not connected" = "No conectado";
+"L %d%%  ·  R %d%%" = "I %d%%  ·  D %d%%";

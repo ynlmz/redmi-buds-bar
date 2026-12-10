@@ -117,11 +117,17 @@ earbuds are away.
 Click the Bluetooth icon to open the buds panel while your REDMI Buds are connected.
 Right-click the Bluetooth icon to show connected devices first and other paired devices below.
 Option-click or click while the buds are disconnected to reach the same menu.
-Open a supported Classic audio device's submenu to connect or disconnect it; keyboards,
+Connect or disconnect supported Classic audio devices directly from their rows; keyboards,
 mice and other unsupported devices are listed without connection controls. This manages
 the Bluetooth link, not the Mac's selected audio output. Use **Open Bluetooth Settings**
-for pairing, forgetting devices, and changing Bluetooth power. **Open RedmiBudsBar**
-opens the buds panel and app settings.
+for pairing, forgetting devices, and changing Bluetooth power. The earbuds button returns to the buds panel.
+
+The panel shows Bluetooth power as read-only by default. If you already have a trusted
+Homebrew installation of blueutil, you can enable **Experimental Bluetooth power control**
+in the app settings to add a manual power action. Blueutil's Bluetooth power mechanism is
+not a public macOS API and may stop working after an update. The app does not install it
+or run it in the background. Turning Bluetooth off requires confirmation because it
+disconnects all Bluetooth devices. The Bluetooth Settings link remains available.
 For either icon style, set **Menu bar battery** to **Thin ring**, **Percentage**, or **Off**.
 The ring fits around the original Bluetooth artwork without resizing the glyph.
 The ring or number shows the lower of the reported earbud levels. Hover over the icon for

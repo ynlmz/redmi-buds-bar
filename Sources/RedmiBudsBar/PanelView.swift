@@ -450,6 +450,7 @@ struct GesturesCard: View {
 }
 
 struct SettingsCard: View {
+    @AppStorage(Blueutil.preferenceKey) private var experimentalBluetoothPower = false
     let model: BudsViewModel
     let noiseShortcut: NoiseModeShortcut
     @AppStorage(AppDelegate.showStatusIconKey) private var showStatusIcon = true
@@ -475,6 +476,11 @@ struct SettingsCard: View {
             if showStatusIcon {
                 MenuBarIconSetting()
                 MenuBarBatterySetting()
+                if MenuBarIconStyle.current == .bluetooth {
+                    SettingToggle(title: tr("Experimental Bluetooth power control"), isOn: experimentalBluetoothPower) {
+                        experimentalBluetoothPower = $0
+                    }
+                }
             }
             SettingToggle(title: tr("Low battery notification (below 15%)"), isOn: lowBattery) { lowBattery = $0 }
             SettingToggle(title: tr("Launch at login"), isOn: launchAtLogin) { newValue in

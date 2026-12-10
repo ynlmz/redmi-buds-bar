@@ -102,7 +102,7 @@ final class NativeBluetoothStatus: NSObject, CBCentralManagerDelegate {
     }
 
     private func handlePowerEvent(_ power: BluetoothPowerObservation) {
-        guard powerObservation != power else { return }
+        guard powerObservation != power else { refresh(); return }
         powerObservation = power
         updateFallbackTimer()
         if case .reported(let isOn) = power {
@@ -121,9 +121,19 @@ final class NativeBluetoothStatus: NSObject, CBCentralManagerDelegate {
         }
     }
 
-    func refresh() {
+    /// Single explicit fallback after a manual power request. Publish the actual
+    /// controller value rather than treating helper exit status as confirmation.
+    func confirmManualPowerOnce() -> Bool? {
+        guard let actual = legacyPowerState() else { return nil }
+        refresh(powerOverride: actual)
+        return actual
+    }
+
+    func refresh() { refresh(powerOverride: nil) }
+
+    private func refresh(powerOverride: Bool?) {
         guard isRunning else { return }
-        let poweredOn = powerObservation.resolved(using: legacyPowerState)
+        let poweredOn = powerOverride ?? powerObservation.resolved(using: legacyPowerState)
         let connected: [IOBluetoothDevice] = poweredOn == true
             ? ((IOBluetoothDevice.pairedDevices() as? [IOBluetoothDevice]) ?? []).filter { $0.isConnected() }
             : []

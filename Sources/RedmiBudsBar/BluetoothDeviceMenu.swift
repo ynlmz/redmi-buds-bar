@@ -1,8 +1,9 @@
 import AppKit
 import BudsProtocol
 import IOBluetooth
+import Observation
 
-struct BluetoothMenuDevice {
+struct BluetoothMenuDevice: Equatable, Identifiable {
     let id: String
     let name: String
     let connected: Bool
@@ -25,6 +26,7 @@ struct BluetoothMenuDevice {
 }
 
 @MainActor
+@Observable
 final class BluetoothMenuRequests {
     struct Request: Equatable {
         let id: String
@@ -51,8 +53,18 @@ final class BluetoothMenuRequests {
 /// Main-actor menu controller. The framework's async callback confirms link creation;
 /// its result does not promise an audio profile or select the Mac's output device.
 @MainActor
-final class BluetoothDeviceMenu: NSObject {
-    private let requests = BluetoothMenuRequests()
+@Observable
+final class BluetoothDeviceMenu {
+    let requests = BluetoothMenuRequests()
+    let powerControl = BluetoothPowerControl()
+    var readPowerOnce: (() -> Bool?)?
+    var helperAvailable: Bool { Blueutil.executable() != nil }
+
+    func changePower(_ on: Bool) {
+        powerControl.request(on, current: powered,
+            permitted: UserDefaults.standard.bool(forKey: Blueutil.preferenceKey) && helperAvailable && requests.pending == nil,
+            run: Blueutil.setPower, readOnce: { [weak self] in self?.readPowerOnce?() })
+    }
     private var receiver: ConnectionReceiver?
     var beforeDisconnect: ((String) -> Void)?
     var allowConnection: ((String) -> Void)?
@@ -71,64 +83,29 @@ final class BluetoothDeviceMenu: NSObject {
         }
     }
 
-    func makeMenu(powered: Bool?, devices: [BluetoothMenuDevice]? = nil) -> NSMenu {
-        let menu = NSMenu()
-        menu.autoenablesItems = false
-        func heading(_ title: String) {
-            let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
-            item.isEnabled = false
-            menu.addItem(item)
-        }
-        heading(powered.map { $0 ? tr("Bluetooth is on") : tr("Bluetooth is off") } ?? tr("Bluetooth status unavailable"))
-        if let failure = requests.failure { heading(tr("Could not change connection for %@.", failure)) }
-        if requests.pending != nil { heading(tr("Changing Bluetooth connection…")) }
+    private(set) var devices: [BluetoothMenuDevice] = []
+    private(set) var powered: Bool?
 
-        let groups = BluetoothMenuDevice.groups(devices ?? Self.readDevices().map(\.0))
-        func addDevices(_ rows: [BluetoothMenuDevice], title: String) {
-            guard !rows.isEmpty else { return }
-            menu.addItem(.separator())
-            heading(title)
-            for row in rows {
-                let item = NSMenuItem(title: row.name, action: nil, keyEquivalent: "")
-                let canAct = powered == true && requests.pending == nil && row.supported
-                item.isEnabled = canAct
-                if canAct {
-                    let child = NSMenu()
-                    let action = NSMenuItem(title: row.connected ? tr("Disconnect") : tr("Connect"),
-                                            action: #selector(changeConnection(_:)), keyEquivalent: "")
-                    action.target = self
-                    action.representedObject = BluetoothMenuRequests.Request(id: row.id, connect: !row.connected)
-                    child.addItem(action)
-                    item.submenu = child
-                }
-                menu.addItem(item)
-            }
-        }
-        addDevices(groups.connected, title: tr("Connected Devices"))
-        addDevices(groups.paired, title: tr("Paired Devices"))
-        if groups.connected.isEmpty && groups.paired.isEmpty { heading(tr("No paired devices")) }
-        menu.addItem(.separator())
-        do {
-            let item = NSMenuItem(title: tr("Open RedmiBudsBar"), action: #selector(showBuds), keyEquivalent: "")
-            item.target = self
-            menu.addItem(item)
-        }
-        let settings = NSMenuItem(title: tr("Open Bluetooth Settings"), action: #selector(showSettings), keyEquivalent: "")
-        settings.target = self
-        menu.addItem(settings)
-        return menu
+    func update() {
+        let next = Self.readDevices().map(\.0)
+        if devices != next { devices = next }
+        updatePower()
     }
 
-    @objc private func showBuds() { openBuds?() }
-    @objc private func showSettings() {
+    func updatePower() {
+        powered = power?()
+        powerControl.observe(powered)
+    }
+
+    func showBuds() { openBuds?() }
+    func showSettings() {
         if let url = URL(string: "x-apple.systempreferences:com.apple.BluetoothSettings") {
             NSWorkspace.shared.open(url)
         }
     }
 
-    @objc private func changeConnection(_ sender: NSMenuItem) {
-        guard let request = sender.representedObject as? BluetoothMenuRequests.Request,
-              let (row, device) = Self.readDevices().first(where: { $0.0.id == request.id }),
+    func changeConnection(_ request: BluetoothMenuRequests.Request) {
+        guard powerControl.target == nil, let (row, device) = Self.readDevices().first(where: { $0.0.id == request.id }),
               requests.begin(request, powered: power?() == true, supported: row.supported,
                              connected: row.connected) else { return }
         if request.connect {
@@ -152,6 +129,7 @@ final class BluetoothDeviceMenu: NSObject {
         requests.finish(request, succeeded: success, name: name)
         receiver = nil
         refresh?()
+        update()
     }
 }
 
