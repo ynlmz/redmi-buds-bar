@@ -4,7 +4,7 @@ import SwiftUI
 struct BluetoothPanelPowerState {
     let observed: Bool?
     enum Presentation: Equatable {
-        case label(Bool?)
+        case badge(Bool?)
         case toggle
         case indicator
     }
@@ -15,7 +15,7 @@ struct BluetoothPanelPowerState {
     let devicePending: Bool
 
     var presentation: Presentation {
-        if !optedIn { return .label(observed) }
+        if !optedIn { return .badge(observed) }
         return helperAvailable && observed != nil ? .toggle : .indicator
     }
 
@@ -46,13 +46,15 @@ struct BluetoothPanelPowerSwitch: View {
                     .controlSize(.small)
                     .disabled(!state.canChange)
                     .accessibilityLabel(tr("Bluetooth power"))
-            } else if case .label(let observed) = state.presentation {
-                Text(observed.map { $0 ? tr("On") : tr("Off") } ?? tr("Unavailable"))
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
+            } else if case .badge(let observed) = state.presentation {
+                Label(observed.map { $0 ? tr("On") : tr("Off") } ?? tr("Unknown"), systemImage: "circle.fill")
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(observed == true ? Color.green : Color.secondary)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(.primary.opacity(0.06), in: Capsule())
                     .accessibilityLabel(tr("Bluetooth power"))
-                    .accessibilityValue(observed.map { $0 ? tr("On") : tr("Off") } ?? tr("Unavailable"))
+                    .accessibilityValue(observed.map { $0 ? tr("On") : tr("Off") } ?? tr("Unknown"))
             } else if !state.powerPending {
                 Image(systemName: state.observed == nil ? "circle.dotted" : "circle.fill")
                     .font(.system(size: 8, weight: .medium))

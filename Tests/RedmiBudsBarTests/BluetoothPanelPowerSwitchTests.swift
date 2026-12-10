@@ -40,10 +40,10 @@ private func state(_ observed: Bool?, available: Bool = true, optedIn: Bool = tr
     #expect(power.target == nil && power.failure == nil)
 }
 
-@Test func statusLabelIsOnlyShownWhenPowerControlIsNotEnabled() {
-    #expect(state(true, optedIn: false).presentation == .label(true))
-    #expect(state(false, optedIn: false).presentation == .label(false))
-    #expect(state(nil, optedIn: false).presentation == .label(nil))
+@Test func statusBadgeIsOnlyShownWhenPowerControlIsNotEnabled() {
+    #expect(state(true, optedIn: false).presentation == .badge(true))
+    #expect(state(false, optedIn: false).presentation == .badge(false))
+    #expect(state(nil, optedIn: false).presentation == .badge(nil))
     #expect(state(true).presentation == .toggle)
     #expect(state(false).presentation == .toggle)
     #expect(state(nil).presentation == .indicator)
