@@ -3,7 +3,7 @@ import SwiftUI
 import Testing
 @testable import RedmiBudsBar
 
-@Test @MainActor func bluetoothHeaderRemainsTwelvePointsFromTopEvenWithExtraHostHeight() throws {
+@Test(requiresPanelRendering) @MainActor func bluetoothHeaderRemainsTwelvePointsFromTopEvenWithExtraHostHeight() throws {
     for poweredControl in [false, true] {
         for scheme in [ColorScheme.light, .dark] {
             let content = BluetoothPanelChrome(onHeight: { _ in }) {

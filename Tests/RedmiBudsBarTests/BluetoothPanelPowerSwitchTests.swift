@@ -51,7 +51,7 @@ private func state(_ observed: Bool?, available: Bool = true, optedIn: Bool = tr
     #expect(state(true, optedIn: false).request(for: false) == nil)
 }
 
-@Test @MainActor func nativeBluetoothPowerSwitchRendersInPanelHeader() throws {
+@Test(requiresPanelRendering) @MainActor func nativeBluetoothPowerSwitchRendersInPanelHeader() throws {
     for appearance in [ColorScheme.light, .dark] {
         for sample in [state(true), state(false), state(nil), state(true, powerPending: true), state(true, optedIn: false), state(false, optedIn: false), state(nil, optedIn: false), state(true, available: false)] {
             let view = HStack {

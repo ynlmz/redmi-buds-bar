@@ -3,7 +3,7 @@ import SwiftUI
 import Testing
 @testable import RedmiBudsBar
 
-@Test @MainActor func powerSettingAndInfoRenderAtPanelWidth() throws {
+@Test(requiresPanelRendering) @MainActor func powerSettingAndInfoRenderAtPanelWidth() throws {
     // Theme panel width minus the outer panel and inner card insets.
     let width = Theme.panelWidth - 56
     let actual = try #require(ImageRenderer(content: BluetoothPowerSetting().frame(width: width)).cgImage)
@@ -17,7 +17,7 @@ import Testing
     #expect(info.width == 266 && info.height > 80)
 }
 
-@Test @MainActor func localizedSwitchRowsStayOnOneLineInBothAppearances() throws {
+@Test(requiresPanelRendering) @MainActor func localizedSwitchRowsStayOnOneLineInBothAppearances() throws {
     let resources = try #require(Localizer.resourceBundle())
     let width = Theme.panelWidth - 56
     for language in ["en", "es", "tr"] {
