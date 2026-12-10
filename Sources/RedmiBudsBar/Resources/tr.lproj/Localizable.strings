@@ -89,7 +89,6 @@
 "Earbuds didn’t confirm the change." = "Kulaklıklar değişikliği onaylamadı.";
 "Control connection timed out." = "Kontrol bağlantısı zaman aşımına uğradı.";
 "Earbuds didn’t confirm the equalizer change." = "Kulaklıklar ekolayzır değişikliğini onaylamadı.";
-"Show app icon in menu bar" = "Menü çubuğunda uygulama simgesini göster";
 
 "Global noise mode shortcut" = "Genel gürültü modu kısayolu";
 "Press shortcut…" = "Kısayola bas…";
@@ -208,6 +207,12 @@
 "Experimental power control requires blueutil. Use Bluetooth Settings instead." = "Deneysel güç denetimi blueutil gerektirir. Bluetooth Ayarları’nı kullanın.";
 "Bluetooth power command failed. Use Bluetooth Settings." = "Bluetooth komutu başarısız oldu. Bluetooth Ayarları’nı kullanın.";
 "The Mac did not confirm the change. Check Bluetooth Settings." = "Mac değişikliği doğrulamadı. Bluetooth Ayarları’nı kontrol edin.";
-"Experimental Bluetooth power control" = "Deneysel Bluetooth güç denetimi";
 "Not connected" = "Bağlı değil";
 "L %d%%  ·  R %d%%" = "Sol %%%d  ·  Sağ %%%d";
+"Bluetooth power control" = "Bluetooth güç denetimi";
+"Experimental" = "Deneysel";
+"Bluetooth power control (experimental)" = "Bluetooth güç denetimi (deneysel)";
+"About Bluetooth power control" = "Bluetooth güç denetimi hakkında";
+"Choose Bluetooth under Menu bar icon, then right-click the Bluetooth icon to open its panel." = "Menü çubuğu simgesi ayarında Bluetooth’u seçin, ardından paneli açmak için Bluetooth simgesine sağ tıklayın.";
+"Power controls require blueutil to be installed. Turning Bluetooth off disconnects all Bluetooth devices." = "Güç denetimi için blueutil kurulu olmalıdır. Bluetooth’u kapatmak tüm Bluetooth aygıtlarının bağlantısını keser.";
+"The Bluetooth Settings link is always available." = "Bluetooth Ayarları bağlantısı her zaman kullanılabilir.";

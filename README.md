@@ -22,7 +22,7 @@ Requires **macOS 14 or later** on Apple Silicon or Intel.
 
 The Bluetooth panel shows **Connected Devices** first, followed by other **Paired Devices**. You can connect or disconnect supported Classic Bluetooth audio devices from their rows. Other devices, including keyboards and mice, appear without connection buttons. Connecting here doesn’t change the Mac’s selected audio output.
 
-Use **Bluetooth Settings…** to pair or forget devices, manage unsupported devices, or turn Bluetooth on and off. The panel’s power status is read-only by default. If you already have a trusted Homebrew installation of `blueutil`, you can opt in under **Settings → Experimental Bluetooth power control**. The app does not bundle or install the helper. Turning Bluetooth off requires confirmation and disconnects all Bluetooth devices. This experimental control relies on a non-public macOS mechanism, and its full on/off flow hasn’t been independently verified on live hardware.
+Use **Bluetooth Settings…** to pair or forget devices, manage unsupported devices, or turn Bluetooth on and off. The panel’s power status is read-only by default. If you already have a trusted Homebrew installation of `blueutil`, you can opt in under **Settings → Bluetooth power control** with the Bluetooth icon selected. The info button beside the setting explains where to find the controls. The app does not bundle or install the helper. Turning Bluetooth off requires confirmation and disconnects all Bluetooth devices. This experimental control relies on a non-public macOS mechanism, and its full on/off flow hasn’t been independently verified on live hardware.
 
 ## Customize your earbuds
 

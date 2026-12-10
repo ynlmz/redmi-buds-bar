@@ -89,7 +89,6 @@
 "Earbuds didn’t confirm the change." = "Los auriculares no confirmaron el cambio.";
 "Control connection timed out." = "Se agotó el tiempo de espera de la conexión de control.";
 "Earbuds didn’t confirm the equalizer change." = "Los auriculares no confirmaron el cambio de ecualizador.";
-"Show app icon in menu bar" = "Mostrar el icono de la app en la barra de menús";
 
 "Global noise mode shortcut" = "Atajo global del modo de ruido";
 "Press shortcut…" = "Pulsa el atajo…";
@@ -208,6 +207,12 @@
 "Experimental power control requires blueutil. Use Bluetooth Settings instead." = "El control experimental requiere blueutil. Usa Ajustes de Bluetooth.";
 "Bluetooth power command failed. Use Bluetooth Settings." = "El comando de Bluetooth falló. Usa Ajustes de Bluetooth.";
 "The Mac did not confirm the change. Check Bluetooth Settings." = "El Mac no confirmó el cambio. Compruébalo en Ajustes de Bluetooth.";
-"Experimental Bluetooth power control" = "Control experimental de Bluetooth";
 "Not connected" = "No conectado";
 "L %d%%  ·  R %d%%" = "I %d%%  ·  D %d%%";
+"Bluetooth power control" = "Control de Bluetooth";
+"Experimental" = "Experimental";
+"Bluetooth power control (experimental)" = "Control de Bluetooth (experimental)";
+"About Bluetooth power control" = "Acerca del control de Bluetooth";
+"Choose Bluetooth under Menu bar icon, then right-click the Bluetooth icon to open its panel." = "Elige Bluetooth en Icono de la barra de menús y haz clic derecho en el icono de Bluetooth para abrir su panel.";
+"Power controls require blueutil to be installed. Turning Bluetooth off disconnects all Bluetooth devices." = "El control requiere que blueutil esté instalado. Desactivar Bluetooth desconecta todos los dispositivos Bluetooth.";
+"The Bluetooth Settings link is always available." = "El enlace a los ajustes de Bluetooth siempre está disponible.";

@@ -21,19 +21,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var keyMonitor: Any?
     private let noiseShortcut = NoiseModeShortcut()
     private let shortcutFeedback = ShortcutFeedbackPanel()
-    private var appliedStatusIconVisibility: Bool?
     private let bluetoothStatus = NativeBluetoothStatus()
     private let bluetoothMenu = BluetoothDeviceMenu()
     private var lastBluetoothStatus = MenuBarBluetoothStatus.off
     private var renderedIconName: String?
     private var renderedRingPercent: Int?
     private var bluetoothImages: [String: NSImage] = [:]
-    // Preserve the original Hammerspoon Bluetooth artwork size in every battery mode.
+    // Preserve the original Bluetooth artwork size in every battery mode.
     private static let bluetoothArtworkSize = NSSize(width: 24, height: 24)
     private var resizeScheduled = false
     private var externalAnchor: NSRect?
     private var launchPanelURL: URL?
-    static let showStatusIconKey = "showRedmiBudsBarIcon"
 
     private static let gap: CGFloat = 4
     private static let screenMargin: CGFloat = 8
@@ -53,6 +51,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         noiseShortcut.onPress = { [weak self] in self?.model.toggleNoiseModeFromShortcut() }
         noiseShortcut.start()
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        // The menu bar is the app’s primary entry point; never read the old hide-icon preference.
+        statusItem.isVisible = true
         if let button = statusItem.button {
             button.imagePosition = .imageLeading
             button.target = self
@@ -151,17 +151,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func updateStatusItem() {
-        let showIcon = UserDefaults.standard.object(forKey: Self.showStatusIconKey) as? Bool ?? true
-        if appliedStatusIconVisibility != showIcon {
-            appliedStatusIconVisibility = showIcon
-            if statusItem.isVisible != showIcon {
-                statusItem.isVisible = showIcon
-                schedulePanelResize()
-            }
-        }
         guard let button = statusItem?.button else { return }
         let style = MenuBarIconStyle.current
-        if showIcon && style == .bluetooth { bluetoothStatus.start() }
+        if style == .bluetooth { bluetoothStatus.start() }
         else { bluetoothStatus.stop() }
         let battery = StatusBatteryPresentation(battery: model.state.battery, isConnected: model.connection == .connected,
                                                style: MenuBarBatteryStyle.current, locale: Localizer.shared.locale)
@@ -265,7 +257,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var panelAnchor: (frame: NSRect, screen: NSScreen?)? {
         if let frame = externalAnchor, let screen = screen(containing: frame) { return (frame, screen) }
         if let anchor = statusButtonAnchor { return anchor }
-        // Finder can still reopen Settings when the app's own icon is hidden.
+        // Keep Finder reopen usable while the status item window is unavailable.
         guard let screen = NSScreen.main else { return nil }
         let frame = screen.visibleFrame
         return (NSRect(x: frame.midX, y: frame.maxY, width: 0, height: 0), screen)
