@@ -10,7 +10,7 @@ struct BluetoothPanelView: View {
     var body: some View {
         let groups = BluetoothMenuDevice.groups(controller.devices)
         let helperAvailable = experimentalPower && controller.helperAvailable
-        let powerState = BluetoothPanelPowerState(observed: controller.powered, available: helperAvailable,
+        let powerState = BluetoothPanelPowerState(observed: controller.powered, optedIn: experimentalPower, helperAvailable: helperAvailable,
             powerPending: controller.powerControl.target != nil, devicePending: controller.requests.pending != nil)
         VStack(alignment: .leading, spacing: 12) {
             HStack {

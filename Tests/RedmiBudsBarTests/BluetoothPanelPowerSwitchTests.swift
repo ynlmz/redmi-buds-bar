@@ -2,9 +2,9 @@ import SwiftUI
 import Testing
 @testable import RedmiBudsBar
 
-private func state(_ observed: Bool?, available: Bool = true, powerPending: Bool = false,
+private func state(_ observed: Bool?, available: Bool = true, optedIn: Bool = true, powerPending: Bool = false,
                    devicePending: Bool = false) -> BluetoothPanelPowerState {
-    .init(observed: observed, available: available, powerPending: powerPending, devicePending: devicePending)
+    .init(observed: observed, optedIn: optedIn, helperAvailable: available, powerPending: powerPending, devicePending: devicePending)
 }
 
 @Test func switchSendsAnExplicitTargetWithoutChangingObservedState() {
@@ -40,9 +40,20 @@ private func state(_ observed: Bool?, available: Bool = true, powerPending: Bool
     #expect(power.target == nil && power.failure == nil)
 }
 
+@Test func statusLabelIsOnlyShownWhenPowerControlIsNotEnabled() {
+    #expect(state(true, optedIn: false).presentation == .label(true))
+    #expect(state(false, optedIn: false).presentation == .label(false))
+    #expect(state(nil, optedIn: false).presentation == .label(nil))
+    #expect(state(true).presentation == .toggle)
+    #expect(state(false).presentation == .toggle)
+    #expect(state(nil).presentation == .indicator)
+    #expect(state(true, available: false).presentation == .indicator)
+    #expect(state(true, optedIn: false).request(for: false) == nil)
+}
+
 @Test @MainActor func nativeBluetoothPowerSwitchRendersInPanelHeader() throws {
     for appearance in [ColorScheme.light, .dark] {
-        for sample in [state(true), state(false), state(nil), state(true, powerPending: true)] {
+        for sample in [state(true), state(false), state(nil), state(true, powerPending: true), state(true, optedIn: false), state(false, optedIn: false), state(nil, optedIn: false), state(true, available: false)] {
             let view = HStack {
                 Text("Bluetooth").font(.title3.weight(.semibold))
                 Spacer()

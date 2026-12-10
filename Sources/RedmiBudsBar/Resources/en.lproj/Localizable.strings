@@ -212,3 +212,4 @@
 "Power controls require blueutil to be installed. Turning Bluetooth off disconnects all Bluetooth devices." = "Power controls require blueutil to be installed. Turning Bluetooth off disconnects all Bluetooth devices.";
 "The Bluetooth Settings link is always available." = "The Bluetooth Settings link is always available.";
 "Bluetooth power" = "Bluetooth power";
+"Unavailable" = "Unavailable";
