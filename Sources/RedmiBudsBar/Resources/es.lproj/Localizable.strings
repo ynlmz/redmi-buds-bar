@@ -236,3 +236,23 @@
 "Clear shortcut for %@" = "Borrar atajo para %@";
 "Use keyboard shortcuts to control Bluetooth, or choose the Bluetooth menu bar icon and right-click it to open its panel." = "Controla Bluetooth con atajos de teclado o elige el icono de Bluetooth en la barra de menús y haz clic secundario para abrir su panel.";
 "Choose another combination to keep this standard shortcut available." = "Elige otra combinación para no bloquear este atajo estándar.";
+
+/* Per-device keyboard shortcuts */
+"Connect to device" = "Conectar a dispositivo";
+"Disconnect device" = "Desconectar dispositivo";
+"Device connections" = "Conexiones de dispositivos";
+"Choose audio device…" = "Elegir dispositivo de audio…";
+"No paired audio devices" = "No hay dispositivos de audio enlazados";
+"Pair an audio device in Bluetooth Settings to use these shortcuts." = "Enlaza un dispositivo de audio en los ajustes de Bluetooth para usar estas funciones.";
+"Remove device and shortcut" = "Quitar el dispositivo y su atajo";
+"Audio device for %@" = "Dispositivo de audio para %@";
+"%@ (unavailable)" = "%@ (no disponible)";
+"Choose an audio device in Keyboard shortcuts." = "Elige un dispositivo de audio en Atajos de teclado.";
+"The selected audio device is no longer available." = "El dispositivo de audio seleccionado ya no está disponible.";
+"Another Bluetooth change is in progress." = "Ya hay otra operación Bluetooth en curso.";
+"%@ is already connected." = "%@ ya está conectado.";
+"%@ is already disconnected." = "%@ ya está desconectado.";
+"Connected to %@." = "Conectado a %@.";
+"Disconnected from %@." = "Desconectado de %@.";
+"Could not connect to %@." = "No se pudo conectar a %@.";
+"Could not disconnect %@." = "No se pudo desconectar %@.";

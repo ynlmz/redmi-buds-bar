@@ -73,7 +73,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         shortcuts.onPress = { [weak self] action in
             guard let self else { return }
             if action == .noiseMode { self.model.toggleNoiseModeFromShortcut() }
-            else { self.bluetoothMenu.performPowerShortcut(action) { [weak self] in self?.shortcutFeedback.show($0) } }
+            else if action.connectionIntent != nil {
+                self.bluetoothMenu.performDeviceShortcut(action) { [weak self] in self?.shortcutFeedback.show($0) }
+            } else { self.bluetoothMenu.performPowerShortcut(action) { [weak self] in self?.shortcutFeedback.show($0) } }
         }
         shortcuts.start(powerAvailable: bluetoothMenu.powerShortcutsAvailable)
         updateStatusItem()
@@ -278,7 +280,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self.schedulePanelResize()
         }
         let content: AnyView = switch mode {
-        case .buds: AnyView(PanelView(model: model, shortcuts: shortcuts, onContentHeightChange: onHeight))
+        case .buds: AnyView(PanelView(model: model, shortcuts: shortcuts, deviceMenu: bluetoothMenu, onContentHeightChange: onHeight))
         case .bluetooth: AnyView(BluetoothPanelView(controller: bluetoothMenu, model: model, onHeight: onHeight))
         }
         let hosting = NSHostingView(rootView: content)

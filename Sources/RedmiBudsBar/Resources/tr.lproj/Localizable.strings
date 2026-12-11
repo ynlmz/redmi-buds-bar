@@ -236,3 +236,23 @@
 "Clear shortcut for %@" = "%@ kısayolunu temizle";
 "Use keyboard shortcuts to control Bluetooth, or choose the Bluetooth menu bar icon and right-click it to open its panel." = "Bluetooth’u klavye kısayollarıyla denetleyebilir veya menü çubuğu simgesi olarak Bluetooth’u seçip sağ tıklayarak panelini açabilirsin.";
 "Choose another combination to keep this standard shortcut available." = "Bu standart kısayolu korumak için başka bir tuş birleşimi seç.";
+
+/* Per-device keyboard shortcuts */
+"Connect to device" = "Aygıta bağlan";
+"Disconnect device" = "Aygıtın bağlantısını kes";
+"Device connections" = "Aygıt bağlantıları";
+"Choose audio device…" = "Ses aygıtı seç…";
+"No paired audio devices" = "Eşlenmiş ses aygıtı yok";
+"Pair an audio device in Bluetooth Settings to use these shortcuts." = "Bu kısayolları kullanmak için Bluetooth Ayarları’nda bir ses aygıtı eşle.";
+"Remove device and shortcut" = "Aygıtı ve kısayolu kaldır";
+"Audio device for %@" = "%@ için ses aygıtı";
+"%@ (unavailable)" = "%@ (kullanılamıyor)";
+"Choose an audio device in Keyboard shortcuts." = "Klavye kısayollarında bir ses aygıtı seç.";
+"The selected audio device is no longer available." = "Seçili ses aygıtı artık kullanılamıyor.";
+"Another Bluetooth change is in progress." = "Başka bir Bluetooth işlemi sürüyor.";
+"%@ is already connected." = "%@ zaten bağlı.";
+"%@ is already disconnected." = "%@ zaten bağlı değil.";
+"Connected to %@." = "%@ bağlandı.";
+"Disconnected from %@." = "%@ bağlantısı kesildi.";
+"Could not connect to %@." = "%@ ile bağlantı kurulamadı.";
+"Could not disconnect %@." = "%@ bağlantısı kesilemedi.";

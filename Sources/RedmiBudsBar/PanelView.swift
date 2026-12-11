@@ -36,6 +36,7 @@ enum BudsPanelPage: Equatable {
 struct PanelView: View {
     let model: BudsViewModel
     let shortcuts: GlobalShortcuts
+    let deviceMenu: BluetoothDeviceMenu
     let onContentHeightChange: (CGFloat) -> Void
     @AppStorage("selectedPanelTab") private var storedTab = PanelTab.noise.rawValue
     @ViewState private var page = BudsPanelPage.controls
@@ -78,7 +79,8 @@ struct PanelView: View {
                     shortcuts: shortcuts, powerEnabled: powerEnabled,
                     helperAvailable: powerEnabled && Blueutil.executable() != nil,
                     noisePairSetting: NoiseShortcutPairSetting(preferences: model.noiseShortcutPreferences,
-                                                               supportedModes: model.noiseShortcutSupportedModes)
+                                                               supportedModes: model.noiseShortcutSupportedModes),
+                    deviceShortcuts: DeviceShortcutsCard(menu: deviceMenu, shortcuts: shortcuts)
                 )
             } else if page == .settings {
                 SettingsCard(model: model, openShortcuts: { page = .shortcuts })

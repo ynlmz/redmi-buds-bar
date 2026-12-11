@@ -28,6 +28,7 @@ struct ShortcutsSettings: View {
     let powerEnabled: Bool
     let helperAvailable: Bool
     let noisePairSetting: NoiseShortcutPairSetting
+    var deviceShortcuts: DeviceShortcutsCard? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -53,6 +54,7 @@ struct ShortcutsSettings: View {
                 editor(.noiseMode)
                 noisePairSetting.disabled(shortcuts.recording != nil)
             }
+            if let deviceShortcuts { deviceShortcuts }
             if !shortcuts.isReady { note(tr("Global shortcuts are unavailable."), icon: "exclamationmark.circle") }
         }
         .onDisappear { shortcuts.cancelRecording() }
@@ -71,9 +73,10 @@ struct ShortcutsSettings: View {
     }
 }
 
-private struct ShortcutEditorRow: View {
+struct ShortcutEditorRow: View {
     let action: ShortcutAction
     let shortcuts: GlobalShortcuts
+    var canRecord = true
 
     var body: some View {
         let recording = shortcuts.recording == action
@@ -127,7 +130,7 @@ private struct ShortcutEditorRow: View {
                     .background(key == nil ? Theme.selectedFill : Theme.controlFill, in: RoundedRectangle(cornerRadius: 5))
                 }
                 .buttonStyle(.plain)
-                .disabled(!shortcuts.isReady)
+                .disabled(!shortcuts.isReady || !canRecord)
                 .accessibilityLabel(tr("Set shortcut for %@", action.title))
                 .accessibilityValue(key?.title ?? tr("Not set"))
                 .help(tr("Set shortcut for %@", action.title))

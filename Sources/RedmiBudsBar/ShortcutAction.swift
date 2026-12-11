@@ -4,15 +4,24 @@ import Carbon
 /// Stable identities for Carbon dispatch and preferences. The original noise key is
 /// deliberately read and written in place, so updates, clears and rollbacks agree.
 enum ShortcutAction: UInt32, CaseIterable, Identifiable {
-    case noiseMode = 1, bluetoothOn, bluetoothOff, bluetoothToggle
+    case noiseMode = 1, bluetoothOn, bluetoothOff, bluetoothToggle, connectDevice, disconnectDevice
     var id: Self { self }
-    var isPowerAction: Bool { self != .noiseMode }
+    var isPowerAction: Bool { self == .bluetoothOn || self == .bluetoothOff || self == .bluetoothToggle }
+    var connectionIntent: Bool? {
+        switch self {
+        case .connectDevice: true
+        case .disconnectDevice: false
+        default: nil
+        }
+    }
     var defaultsKey: String {
         switch self {
         case .noiseMode: "globalNoiseModeShortcut"
         case .bluetoothOn: "globalBluetoothOnShortcut"
         case .bluetoothOff: "globalBluetoothOffShortcut"
         case .bluetoothToggle: "globalBluetoothToggleShortcut"
+        case .connectDevice: "globalConnectDeviceShortcut"
+        case .disconnectDevice: "globalDisconnectDeviceShortcut"
         }
     }
 
@@ -22,6 +31,8 @@ enum ShortcutAction: UInt32, CaseIterable, Identifiable {
         case .bluetoothOn: tr("Turn Bluetooth on")
         case .bluetoothOff: tr("Turn Bluetooth off")
         case .bluetoothToggle: tr("Toggle Bluetooth")
+        case .connectDevice: tr("Connect to device")
+        case .disconnectDevice: tr("Disconnect device")
         }
     }
 
@@ -30,7 +41,7 @@ enum ShortcutAction: UInt32, CaseIterable, Identifiable {
         case .bluetoothOn: true
         case .bluetoothOff: false
         case .bluetoothToggle: !current
-        case .noiseMode: nil
+        case .noiseMode, .connectDevice, .disconnectDevice: nil
         }
     }
 }

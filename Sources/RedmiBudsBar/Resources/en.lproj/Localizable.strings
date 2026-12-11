@@ -236,3 +236,23 @@
 "Clear shortcut for %@" = "Clear shortcut for %@";
 "Use keyboard shortcuts to control Bluetooth, or choose the Bluetooth menu bar icon and right-click it to open its panel." = "Use keyboard shortcuts to control Bluetooth, or choose the Bluetooth menu bar icon and right-click it to open its panel.";
 "Choose another combination to keep this standard shortcut available." = "Choose another combination to keep this standard shortcut available.";
+
+/* Per-device keyboard shortcuts */
+"Connect to device" = "Connect to device";
+"Disconnect device" = "Disconnect device";
+"Device connections" = "Device connections";
+"Choose audio device…" = "Choose audio device…";
+"No paired audio devices" = "No paired audio devices";
+"Pair an audio device in Bluetooth Settings to use these shortcuts." = "Pair an audio device in Bluetooth Settings to use these shortcuts.";
+"Remove device and shortcut" = "Remove device and shortcut";
+"Audio device for %@" = "Audio device for %@";
+"%@ (unavailable)" = "%@ (unavailable)";
+"Choose an audio device in Keyboard shortcuts." = "Choose an audio device in Keyboard shortcuts.";
+"The selected audio device is no longer available." = "The selected audio device is no longer available.";
+"Another Bluetooth change is in progress." = "Another Bluetooth change is in progress.";
+"%@ is already connected." = "%@ is already connected.";
+"%@ is already disconnected." = "%@ is already disconnected.";
+"Connected to %@." = "Connected to %@.";
+"Disconnected from %@." = "Disconnected from %@.";
+"Could not connect to %@." = "Could not connect to %@.";
+"Could not disconnect %@." = "Could not disconnect %@.";
