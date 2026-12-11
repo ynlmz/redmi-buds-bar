@@ -7,11 +7,13 @@ struct BluetoothAppearanceSettings: View {
     let batteryStyle: MenuBarBatteryStyle
     @Environment(\.colorScheme) private var scheme
     @State private var editingState: BluetoothIconState?
+    private let initiallyShowsPlane: Bool
 
     init(store: BluetoothIconAppearanceStore, batteryStyle: MenuBarBatteryStyle,
-         initiallyEditing: BluetoothIconState? = nil) {
+         initiallyEditing: BluetoothIconState? = nil, initiallyShowsPlane: Bool = false) {
         self.store = store
         self.batteryStyle = batteryStyle
+        self.initiallyShowsPlane = initiallyShowsPlane
         _editingState = State(initialValue: initiallyEditing)
     }
 
@@ -28,7 +30,7 @@ struct BluetoothAppearanceSettings: View {
             Card(title: tr("Live preview")) {
                 HStack(alignment: .top, spacing: 6) {
                     ForEach(BluetoothIconState.allCases) { state in
-                        BluetoothIconPreview(state: state, look: store.value.look(for: state),
+                        BluetoothIconPreview(state: state, look: store.displayedLook(for: state),
                                              size: store.value.size, batteryStyle: batteryStyle)
                     }
                 }
@@ -60,9 +62,10 @@ struct BluetoothAppearanceSettings: View {
                             editingState = editingState == state ? nil : state
                         }
                         if editingState == state {
-                            let ink = store.value.look(for: state).ink
+                            let look = store.value.look(for: state)
                             BluetoothIconColorEditor(state: state, store: store,
-                                                     startingRGB: BluetoothIconColorEditor.readRGB(ink, scheme: scheme)) {
+                                                     startingRGB: look.customColor ?? BluetoothIconColorEditor.readRGB(look.ink, scheme: scheme),
+                                                     initiallyExpanded: initiallyShowsPlane) {
                                 editingState = nil
                             }
                         }
@@ -170,7 +173,7 @@ private struct BluetoothIconCustomRow: View {
     }
 
     private var colorButton: some View {
-        let ink = store.value.look(for: state).ink
+        let ink = store.displayedLook(for: state).ink
         return Button(action: openColorEditor) {
             BluetoothInkSwatch(ink: ink, selected: editing).frame(width: 25, height: 25)
                 .contentShape(Rectangle())

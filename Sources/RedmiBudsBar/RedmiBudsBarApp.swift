@@ -79,6 +79,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             } else { self.bluetoothMenu.performPowerShortcut(action) { [weak self] in self?.shortcutFeedback.show($0) } }
         }
         shortcuts.start(powerAvailable: bluetoothMenu.powerShortcutsAvailable)
+        bluetoothAppearance.onColorPreviewChange = { [weak self] in self?.updateStatusItem() }
         updateStatusItem()
         observeModel()
         NotificationCenter.default.addObserver(
@@ -188,8 +189,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if let known = BluetoothIconState(powerOn: snapshot.powerOn, hasConnectedBuds: snapshot.hasConnectedBuds) {
                 lastKnownBluetoothLook = known
             }
-            let preference = bluetoothAppearance.value
-            artwork = .bluetooth(preference.look(for: lastKnownBluetoothLook), preference.size, ring: ring)
+            artwork = .bluetooth(bluetoothAppearance.displayedLook(for: lastKnownBluetoothLook),
+                                 bluetoothAppearance.value.size, ring: ring)
             switch snapshot.status {
             case .off: description = tr("Bluetooth is off")
             case .on: description = tr("Bluetooth is on · No connected devices")
@@ -325,6 +326,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func closePanel() {
         guard let panel, panel.isVisible else { return }
         shortcuts.cancelRecording()
+        bluetoothAppearance.cancelColorPreview()
         removeMonitors()
         panel.orderOut(nil)
         if panelMode == .bluetooth { self.panel = nil }

@@ -288,8 +288,13 @@
 "Symbol for %@" = "Símbolo para %@";
 "Custom color" = "Color personalizado";
 "Hue" = "Tono";
-"Saturation" = "Saturación";
-"Brightness" = "Brillo";
+"Preset colors" = "Colores predefinidos";
+"Custom color…" = "Color personalizado…";
+"Color plane" = "Plano de color";
+"Lightness" = "Luminosidad";
+"Hex" = "HEX";
+"Use color" = "Usar color";
+"Drag to change hue and lightness. Use arrow keys when focused." = "Arrastra para cambiar el tono y la luminosidad. Usa las flechas cuando el plano tenga el foco.";
 "Hex color" = "Color hexadecimal";
 "Reset color" = "Restablecer color";
 "Done" = "Listo";

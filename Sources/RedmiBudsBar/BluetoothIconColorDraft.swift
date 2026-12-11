@@ -12,61 +12,79 @@ extension BluetoothIconRGB {
     var hex: String { String(format: "#%02X%02X%02X", Int(red), Int(green), Int(blue)) }
 }
 
-/// HSV is an editing convenience only. Preferences stay in opaque 8-bit sRGB.
-struct BluetoothIconHSV: Equatable {
+/// One full hue turn across; white to saturated color to black downwards.
+/// The sRGB selection function also paints the plane, so the two stay aligned.
+struct BluetoothIconPlanePoint: Equatable {
     let hue: Double
-    let saturation: Double
-    let brightness: Double
+    let lightness: Double
 
-    init(hue: Double, saturation: Double, brightness: Double) {
-        func unit(_ value: Double) -> Double { value.isFinite ? min(1, max(0, value)) : 0 }
-        self.hue = unit(hue)
-        self.saturation = unit(saturation)
-        self.brightness = unit(brightness)
+    init(hue: Double, lightness: Double) {
+        self.hue = Self.unit(hue)
+        self.lightness = Self.unit(lightness)
     }
 
-    init(rgb: BluetoothIconRGB, keepingHue: Double = 0) {
+    init?(location: CGPoint, size: CGSize) {
+        guard size.width.isFinite, size.height.isFinite, size.width > 0, size.height > 0,
+              location.x.isFinite, location.y.isFinite else { return nil }
+        self.init(hue: location.x / size.width, lightness: 1 - location.y / size.height)
+    }
+
+    init(projecting rgb: BluetoothIconRGB, keepingHue: Double = 0) {
         let r = Double(rgb.red) / 255, g = Double(rgb.green) / 255, b = Double(rgb.blue) / 255
-        let value = max(r, g, b), delta = value - min(r, g, b)
-        guard delta > 0 else {
-            self.init(hue: keepingHue, saturation: 0, brightness: value)
-            return
-        }
+        let upper = max(r, g, b), lower = min(r, g, b)
+        let delta = upper - lower
+        let lightness = (upper + lower) / 2
+        guard delta > 0 else { self.init(hue: keepingHue, lightness: lightness); return }
         let turns: Double
-        if value == r { turns = (g - b) / delta }
-        else if value == g { turns = 2 + (b - r) / delta }
+        if upper == r { turns = (g - b) / delta }
+        else if upper == g { turns = 2 + (b - r) / delta }
         else { turns = 4 + (r - g) / delta }
-        self.init(hue: (turns + (turns < 0 ? 6 : 0)) / 6, saturation: delta / value, brightness: value)
+        let hue = (turns + (turns < 0 ? 6 : 0)) / 6
+        self.init(hue: hue == 0 && keepingHue > 0.5 ? 1 : hue, lightness: lightness)
+    }
+
+    func location(in size: CGSize) -> CGPoint {
+        CGPoint(x: hue * size.width, y: (1 - lightness) * size.height)
+    }
+
+    func offset(hue x: Double = 0, lightness y: Double = 0) -> Self {
+        Self(hue: hue + x, lightness: lightness + y)
     }
 
     var rgb: BluetoothIconRGB {
         let angle = hue == 1 ? 0 : hue * 6
         let sector = Int(angle)
         let fraction = angle - Double(sector)
-        let v = brightness, p = v * (1 - saturation)
-        let q = v * (1 - saturation * fraction), t = v * (1 - saturation * (1 - fraction))
-        func byte(_ value: Double) -> UInt8 { UInt8((value * 255).rounded()) }
+        let atMidpoint: (Double, Double, Double)
         switch sector {
-        case 0: return .init(red: byte(v), green: byte(t), blue: byte(p))
-        case 1: return .init(red: byte(q), green: byte(v), blue: byte(p))
-        case 2: return .init(red: byte(p), green: byte(v), blue: byte(t))
-        case 3: return .init(red: byte(p), green: byte(q), blue: byte(v))
-        case 4: return .init(red: byte(t), green: byte(p), blue: byte(v))
-        default: return .init(red: byte(v), green: byte(p), blue: byte(q))
+        case 0: atMidpoint = (1, fraction, 0)
+        case 1: atMidpoint = (1 - fraction, 1, 0)
+        case 2: atMidpoint = (0, 1, fraction)
+        case 3: atMidpoint = (0, 1 - fraction, 1)
+        case 4: atMidpoint = (fraction, 0, 1)
+        default: atMidpoint = (1, 0, 1 - fraction)
         }
+        func channel(_ value: Double) -> UInt8 {
+            let result = lightness < 0.5 ? value * lightness * 2 : value + (1 - value) * (lightness * 2 - 1)
+            return UInt8((Self.unit(result) * 255).rounded())
+        }
+        return .init(red: channel(atMidpoint.0), green: channel(atMidpoint.1), blue: channel(atMidpoint.2))
     }
+
+    private static func unit(_ value: Double) -> Double { value.isFinite ? min(1, max(0, value)) : 0 }
 }
 
-/// Keeps incomplete field input local. Only a complete hex value or a slider
-/// change that produces a different RGB value is eligible for live application.
+/// HEX can specify colors of any saturation. Keep that exact color in the
+/// draft, even though the two-axis plane can only project its hue/lightness.
 struct BluetoothIconColorDraft {
-    enum Channel { case hue, saturation, brightness }
-    private(set) var hsv: BluetoothIconHSV
+    private(set) var point: BluetoothIconPlanePoint
+    private(set) var rgb: BluetoothIconRGB
     private(set) var hex: String
     var isValidHex: Bool { BluetoothIconRGB(hex: hex) != nil }
 
     init(rgb: BluetoothIconRGB) {
-        hsv = BluetoothIconHSV(rgb: rgb)
+        point = BluetoothIconPlanePoint(projecting: rgb)
+        self.rgb = rgb
         hex = rgb.hex
     }
 
@@ -74,25 +92,18 @@ struct BluetoothIconColorDraft {
         let bounded = String(text.prefix(24))
         hex = bounded
         guard let rgb = BluetoothIconRGB(hex: bounded) else { return nil }
-        hsv = BluetoothIconHSV(rgb: rgb, keepingHue: hsv.hue)
+        point = BluetoothIconPlanePoint(projecting: rgb, keepingHue: point.hue)
+        self.rgb = rgb
         return rgb
     }
 
-    func value(for channel: Channel) -> Double {
-        switch channel {
-        case .hue: hsv.hue
-        case .saturation: hsv.saturation
-        case .brightness: hsv.brightness
+    /// The exact color survives opening/focusing the plane. Deliberate movement chooses its gamut.
+    mutating func move(to next: BluetoothIconPlanePoint) -> BluetoothIconRGB {
+        if next != point {
+            point = next
+            rgb = next.rgb
         }
-    }
-
-    mutating func adjust(_ channel: Channel, to value: Double) -> BluetoothIconRGB? {
-        let oldColor = hsv.rgb
-        hsv = BluetoothIconHSV(hue: channel == .hue ? value : hsv.hue,
-                              saturation: channel == .saturation ? value : hsv.saturation,
-                              brightness: channel == .brightness ? value : hsv.brightness)
-        let newColor = hsv.rgb
-        hex = newColor.hex
-        return newColor == oldColor ? nil : newColor
+        hex = rgb.hex
+        return rgb
     }
 }

@@ -109,7 +109,7 @@ import Testing
     }
     type("  #1a38fE  ")
     #expect(draft.isValidHex)
-    #expect(draft.hsv.rgb.hex == "#1A38FE")
+    #expect(draft.rgb.hex == "#1A38FE")
     #expect(f.store.value.look(for: .connected).ink == .rgb(.init(red: 26, green: 56, blue: 254)))
     #expect(f.store.value.look(for: .idle) == original.look(for: .idle))
     #expect(f.store.value.look(for: .poweredOff) == original.look(for: .poweredOff))
@@ -119,24 +119,96 @@ import Testing
     #expect(f.store.value.look(for: .connected).ink == .rgb(.init(red: 26, green: 56, blue: 254)))
 }
 
-@Test func appearanceColorEditorSlidersRoundTripAndResynchronizeHex() {
-    let inputs = ["#000000", "#FFFFFF", "#34C759", "#007AFF", "#FF00FF", "#B0B0B0", "#123456", "#FF8000"]
-    for input in inputs {
-        if let rgb = BluetoothIconRGB(hex: input) { #expect(BluetoothIconHSV(rgb: rgb).rgb.hex == input) }
-        else { Issue.record("Could not parse \\(input)") }
+@Test func appearanceColorPlaneMapsHorizontalHueAndVerticalLightness() throws {
+    for (x, color) in [(0.0, "#FF0000"), (1.0 / 6, "#FFFF00"), (2.0 / 6, "#00FF00"), (0.5, "#00FFFF"),
+                      (4.0 / 6, "#0000FF"), (5.0 / 6, "#FF00FF"), (1.0, "#FF0000")] {
+        let point = BluetoothIconPlanePoint(hue: x, lightness: 0.5)
+        #expect(point.rgb.hex == color)
+        #expect(point.offset(lightness: 0.5).rgb.hex == "#FFFFFF")
+        #expect(point.offset(lightness: -0.5).rgb.hex == "#000000")
     }
-    var draft = BluetoothIconColorDraft(rgb: .init(red: 128, green: 128, blue: 128))
-    #expect(draft.adjust(.hue, to: 1.0 / 3) == nil) // gray can remember a hue without overwriting a preset
-    #expect(draft.adjust(.saturation, to: 1)?.hex == "#008000")
-    #expect(draft.adjust(.brightness, to: 2)?.hex == "#00FF00")
-    #expect(draft.adjust(.brightness, to: 5) == nil) // clamped
-    #expect(draft.hex == "#00FF00")
-    #expect(draft.typeHex("0000ff")?.hex == "#0000FF")
-    #expect(abs(draft.value(for: .hue) - 2.0 / 3) < 0.001)
-    #expect(draft.adjust(.hue, to: 1)?.hex == "#FF0000")
-    #expect(draft.typeHex("#notyet") == nil)
-    #expect(draft.adjust(.brightness, to: 0)?.hex == "#000000")
-    #expect(draft.isValidHex && draft.hex == "#000000")
+    let size = CGSize(width: 200, height: 100)
+    let location = CGPoint(x: 100, y: 25)
+    let mapped = try #require(BluetoothIconPlanePoint(location: location, size: size))
+    #expect(mapped.hue == 0.5 && mapped.lightness == 0.75)
+    #expect(mapped.rgb.hex == "#80FFFF")
+    #expect(mapped.location(in: size) == location)
+    #expect(mapped.offset(hue: 0.3).lightness == mapped.lightness)
+    #expect(mapped.offset(lightness: -0.5).hue == mapped.hue)
+    #expect(BluetoothIconPlanePoint(location: CGPoint(x: -20, y: 400), size: size) == .init(hue: 0, lightness: 0))
+    #expect(BluetoothIconPlanePoint(location: .zero, size: .zero) == nil)
+    #expect(BluetoothIconPlanePoint(location: CGPoint(x: CGFloat.nan, y: 0), size: size) == nil)
+}
+
+@Test func appearanceColorPlaneDoesNotConvertExactHEXUntilDeliberateMovement() throws {
+    let exact = try #require(BluetoothIconRGB(hex: "#75696C"))
+    var draft = BluetoothIconColorDraft(rgb: exact)
+    #expect(draft.rgb == exact && draft.hex == "#75696C")
+    #expect(draft.point.rgb != exact) // projection isn't a forced gamut conversion
+    #expect(draft.move(to: draft.point) == exact)
+    #expect(draft.typeHex("#123456")?.hex == "#123456")
+    #expect(draft.rgb.hex == "#123456")
+    let next = draft.point.offset(hue: 0.08)
+    #expect(draft.move(to: next) == next.rgb)
+    #expect(draft.hex == next.rgb.hex)
+    let hue = draft.point.hue
+    #expect(draft.typeHex("#505050")?.hex == "#505050")
+    #expect(draft.point.hue == hue) // neutral input doesn't jerk the thumb to the left.
+}
+
+@Test @MainActor func appearanceColorDragPreviewsWithoutPersistingAndCommitsOnlyItsState() throws {
+    let f = AppearanceFixture(); defer { f.cleanup() }
+    f.store.selectStyle(.custom)
+    let baseline = f.store.value
+    let initialData = try #require(f.defaults.data(forKey: BluetoothIconAppearanceStore.key))
+    var updates = 0
+    f.store.onColorPreviewChange = { updates += 1 }
+    for n in 1...90 {
+        let rgb = BluetoothIconRGB(red: UInt8(n), green: 145, blue: 88)
+        f.store.previewColor(rgb, for: .connected)
+        f.store.previewColor(rgb, for: .connected)
+        #expect(f.store.displayedLook(for: .connected).ink == .rgb(rgb))
+        #expect(f.store.displayedLook(for: .idle) == baseline.look(for: .idle))
+        #expect(f.store.displayedLook(for: .poweredOff) == baseline.look(for: .poweredOff))
+        #expect(f.store.value == baseline && f.defaults.data(forKey: BluetoothIconAppearanceStore.key) == initialData)
+    }
+    #expect(updates == 90)
+    f.store.commitColorPreview(for: .idle) // cannot commit a different state's drag
+    #expect(f.defaults.data(forKey: BluetoothIconAppearanceStore.key) == initialData)
+    let final = BluetoothIconRGB(red: 90, green: 145, blue: 88)
+    f.store.commitColorPreview(for: .connected)
+    #expect(f.store.value.look(for: .connected).ink == .rgb(final))
+    #expect(BluetoothIconAppearanceStore(defaults: f.defaults).value.look(for: .connected).customColor == final)
+
+    let committed = f.defaults.data(forKey: BluetoothIconAppearanceStore.key)
+    f.store.previewColor(.init(red: 220, green: 190, blue: 41), for: .connected)
+    f.store.cancelColorPreview()
+    #expect(f.store.displayedLook(for: .connected).ink == .rgb(final))
+    #expect(f.defaults.data(forKey: BluetoothIconAppearanceStore.key) == committed)
+}
+
+@Test @MainActor func appearanceRetainsEachLegacyCustomColorAcrossPresetsAndResetIsScoped() throws {
+    let f = AppearanceFixture(); defer { f.cleanup() }
+    let exact = BluetoothIconRGB(red: 23, green: 81, blue: 59)
+    var prior = BluetoothIconLooks.colorful
+    prior.connected.ink = .rgb(exact) // data from 1.3.4 didn't have a remembered custom key
+    let stored = BluetoothIconAppearance(style: .custom, size: .large, custom: prior)
+    let data = try JSONEncoder().encode(stored)
+    #expect(!String(decoding: data, as: UTF8.self).contains("savedCustom"))
+    f.defaults.set(data, forKey: BluetoothIconAppearanceStore.key)
+    let reopened = BluetoothIconAppearanceStore(defaults: f.defaults)
+    #expect(reopened.value.look(for: .connected).customColor == exact)
+
+    reopened.setInk(.palette(.blue), for: .connected)
+    #expect(reopened.value.look(for: .connected).ink == .palette(.blue))
+    #expect(reopened.value.look(for: .connected).customColor == exact)
+    #expect(BluetoothIconAppearanceStore(defaults: f.defaults).value.look(for: .connected).customColor == exact)
+    let other = BluetoothIconRGB(red: 133, green: 44, blue: 18)
+    reopened.setInk(.rgb(other), for: .idle)
+    reopened.resetInk(for: .connected)
+    #expect(reopened.value.look(for: .connected) == BluetoothIconLooks.colorful.connected)
+    #expect(reopened.value.look(for: .idle).customColor == other)
+    #expect(reopened.value.size == .large)
 }
 
 @Test func appearanceGeometryScalesTheGlyphRingDiameterAndBothStrokesTogether() {
@@ -295,8 +367,10 @@ private func inkBounds(_ bitmap: NSBitmapImageRep, alpha: CGFloat = 0.55) throws
                 "Live preview", "Style", "Icon size", "System", "Colorful", "Custom", "System size", "Slightly larger",
                 "Large", "Customize each state", "Reset appearance", "Earbuds connected", "Earbuds not connected",
                 "Bluetooth off", "Plain", "Dotted", "Slashed", "Color", "Green", "Blue", "Purple", "Orange",
-                "Red", "Gray", "Color for %@", "Symbol for %@", "Custom color", "%@, %@", "Hue", "Saturation",
-                "Brightness", "Hex color", "Done", "Reset color", "Enter six hexadecimal digits, such as #34C759."]
+                "Red", "Gray", "Color for %@", "Symbol for %@", "Custom color", "%@, %@", "Hue", "Lightness",
+                "Preset colors", "Custom color…", "Color plane", "Hex", "Use color", "Hex color", "Done", "Reset color",
+                "Enter six hexadecimal digits, such as #34C759.",
+                "Drag to change hue and lightness. Use arrow keys when focused."]
     for code in Localizer.supported {
         let path = try #require(resources.path(forResource: code, ofType: "lproj"))
         let localized = try #require(Bundle(path: path))
@@ -333,8 +407,9 @@ private func inkBounds(_ bitmap: NSBitmapImageRep, alpha: CGFloat = 0.55) throws
         for scheme in [ColorScheme.light, .dark] {
             let appearance = scheme == .dark ? "dark" : "light"
             let fill = scheme == .dark ? Color(white: 0.14) : Color(white: 0.97)
-            let variants: [(name: String, style: BluetoothIconStyle, editing: BluetoothIconState?)] = [
-                ("system", .system, nil), ("colorful", .colorful, nil), ("custom", .custom, nil), ("editing", .custom, .connected)
+            let variants: [(name: String, style: BluetoothIconStyle, editing: BluetoothIconState?, showsPlane: Bool)] = [
+                ("system", .system, nil, false), ("colorful", .colorful, nil, false), ("custom", .custom, nil, false),
+                ("presets", .custom, .connected, false), ("plane", .custom, .connected, true)
             ]
             for variant in variants {
                 let style = variant.style
@@ -351,7 +426,8 @@ private func inkBounds(_ bitmap: NSBitmapImageRep, alpha: CGFloat = 0.55) throws
                 }
                 let content = BluetoothAppearanceSettings(store: fixture.store,
                                                           batteryStyle: style == .system ? .off : .ring,
-                                                          initiallyEditing: variant.editing)
+                                                          initiallyEditing: variant.editing,
+                                                          initiallyShowsPlane: variant.showsPlane)
                     .padding(14).frame(width: Theme.panelWidth).fixedSize(horizontal: false, vertical: true)
                     .background(fill).environment(\.colorScheme, scheme).environment(\.locale, localizer.locale)
                 let image = try nativePanelBitmap(content, scheme: scheme)
@@ -376,6 +452,10 @@ private func inkBounds(_ bitmap: NSBitmapImageRep, alpha: CGFloat = 0.55) throws
     f.store.selectStyle(.custom)
     f.store.selectSize(.large)
     f.store.setGlyph(.dot, for: .connected)
+    let resetReference = f.store.value
+    let original = try #require(BluetoothIconRGB(hex: "#75696C"))
+    let precise = try #require(BluetoothIconRGB(hex: "#3B4457"))
+    f.store.setInk(.rgb(original), for: .connected)
     let reference = f.store.value
     let height: CGFloat = 730
     let content = BluetoothAppearanceSettings(store: f.store, batteryStyle: .ring)
@@ -394,16 +474,24 @@ private func inkBounds(_ bitmap: NSBitmapImageRep, alpha: CGFloat = 0.55) throws
     window.orderFront(nil)
     defer { window.orderOut(nil) }
 
-    func click(_ x: CGFloat, _ yFromTop: CGFloat) throws {
+    func pointer(_ kind: NSEvent.EventType, _ x: CGFloat, _ yFromTop: CGFloat) throws {
         localizer.choice = .english
         host.layoutSubtreeIfNeeded()
-        for kind in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
-            let event = try #require(NSEvent.mouseEvent(with: kind, location: NSPoint(x: x, y: height - yFromTop),
-                modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
-                context: nil, eventNumber: 1, clickCount: 1, pressure: 1))
-            window.sendEvent(event)
-        }
+        let event = try #require(NSEvent.mouseEvent(with: kind, location: NSPoint(x: x, y: height - yFromTop),
+            modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+            context: nil, eventNumber: 1, clickCount: 1, pressure: 1))
+        window.sendEvent(event)
     }
+
+    func click(_ x: CGFloat, _ yFromTop: CGFloat) throws {
+        try pointer(.leftMouseDown, x, yFromTop)
+        try pointer(.leftMouseUp, x, yFromTop)
+    }
+
+    func letViewSettle() async throws { try await Task.sleep(for: .milliseconds(65)) }
+    func savedLook() -> BluetoothIconLook { f.store.value.look(for: .connected) }
+    func displayedLook() -> BluetoothIconLook { f.store.displayedLook(for: .connected) }
+    func savedBytes() -> Data? { f.defaults.data(forKey: BluetoothIconAppearanceStore.key) }
 
     func waitUntil(_ condition: () -> Bool) async throws {
         let deadline = ContinuousClock.now + .seconds(1)
@@ -413,19 +501,83 @@ private func inkBounds(_ bitmap: NSBitmapImageRep, alpha: CGFloat = 0.55) throws
 
     // Controls as laid out by the real 354pt Appearance settings view.
     try click(315, 342) // connected color swatch
-    try await Task.sleep(for: .milliseconds(50))
-    #expect(f.store.value == reference) // opening is not a preference edit
-    try click(106, 409) // Blue preset in the inline editor
-    try await waitUntil { f.store.value.look(for: .connected).ink == .palette(.blue) }
+    try await letViewSettle()
+    let originalBytes = savedBytes()
+    try click(115, 430) // open the plane from the separate Custom tile
+    try await letViewSettle()
+    #expect(savedLook().ink == .rgb(original))
+    #expect(savedBytes() == originalBytes) // opening a muted HEX color never converts or saves it
+    try click(296, 497) // focus via the existing thumb without altering its exact HEX
+    try await letViewSettle()
+    #expect(savedLook().ink == .rgb(original) && savedBytes() == originalBytes)
+    try click(115, 430) // collapse just the Custom plane
+    try await letViewSettle()
+    try click(106, 403) // apply the ready Blue preset without entering the plane
+    try await waitUntil { savedLook().ink == .palette(.blue) }
+    #expect(savedLook().customColor == original) // restoreable independently of the ready palette
+    let blueBytes = savedBytes()
+
+    try click(115, 430) // plane starts with the remembered Custom color, without applying it
+    try await letViewSettle()
+    #expect(savedBytes() == blueBytes)
+    try click(293, 553) // Use color (recall exact HEX)
+    try await waitUntil { savedLook().ink == .rgb(original) }
+
+    try click(315, 342)
+    try await letViewSettle()
+    try click(106, 403)
+    try await waitUntil { savedLook().ink == .palette(.blue) }
+    let beforeDrag = savedBytes()
+    try click(115, 430)
+    try await letViewSettle()
+
+    try pointer(.leftMouseDown, 150, 480)
+    try pointer(.leftMouseDragged, 175, 480)
+    try await waitUntil { displayedLook().ink != .palette(.blue) }
+    let first = try #require(displayedLook().customColor)
+    try pointer(.leftMouseDragged, 235, 480)
+    try await waitUntil { displayedLook().customColor != first }
+    let horizontal = try #require(displayedLook().customColor)
+    #expect(savedLook().ink == .palette(.blue) && savedBytes() == beforeDrag)
+    let beforeHoriz = BluetoothIconPlanePoint(projecting: first)
+    let afterHoriz = BluetoothIconPlanePoint(projecting: horizontal)
+    #expect(abs(afterHoriz.lightness - beforeHoriz.lightness) < 0.01)
+    #expect(afterHoriz.hue > beforeHoriz.hue + 0.1)
+    try pointer(.leftMouseUp, 235, 480)
+    try await waitUntil { savedLook().ink == .rgb(horizontal) }
+    let afterFirstSave = savedBytes()
+
+    try pointer(.leftMouseDown, 235, 480)
+    try pointer(.leftMouseDragged, 235, 507)
+    try await waitUntil { displayedLook().customColor != horizontal }
+    let vertical = try #require(displayedLook().customColor)
+    let afterVert = BluetoothIconPlanePoint(projecting: vertical)
+    #expect(abs(afterVert.hue - afterHoriz.hue) < 0.015)
+    #expect(afterVert.lightness < afterHoriz.lightness - 0.2)
+    #expect(savedBytes() == afterFirstSave)
+    try pointer(.leftMouseUp, 235, 507)
+    try await waitUntil { savedLook().ink == .rgb(vertical) }
+    #expect(savedBytes() != afterFirstSave)
+
+    try click(105, 553) // native HEX input
+    let fieldEditor = try #require(window.firstResponder as? NSTextView)
+    let beforeHex = savedBytes()
+    fieldEditor.insertText("#12Z", replacementRange: NSRange(location: 0, length: (fieldEditor.string as NSString).length))
+    try await letViewSettle()
+    #expect(savedBytes() == beforeHex)
+    fieldEditor.insertText(precise.hex, replacementRange: NSRange(location: 0, length: (fieldEditor.string as NSString).length))
+    try await waitUntil { savedLook().ink == .rgb(precise) }
+    #expect(savedLook().customColor == precise)
+
+    try click(289, 379) // Reset this color and its remembered Custom color only
+    try await waitUntil { f.store.value == resetReference }
+    try click(294, 430) // Done
+    try await letViewSettle()
+    try click(106, 403) // the editor/preset is no longer here
+    try await letViewSettle()
+    #expect(f.store.value == resetReference)
     #expect(f.store.value.look(for: .idle) == reference.look(for: .idle))
     #expect(f.store.value.look(for: .poweredOff) == reference.look(for: .poweredOff))
-    try click(289, 381) // Reset color, without resetting shape/size/other states
-    try await waitUntil { f.store.value == reference }
-    try click(294, 513) // Done
-    try await Task.sleep(for: .milliseconds(50))
-    try click(106, 409) // the editor/preset is no longer here
-    try await Task.sleep(for: .milliseconds(50))
-    #expect(f.store.value == reference)
     #expect(window.alphaValue == 0 && !window.isKeyWindow)
 }
 

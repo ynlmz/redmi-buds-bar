@@ -288,8 +288,13 @@
 "Symbol for %@" = "Symbol for %@";
 "Custom color" = "Custom color";
 "Hue" = "Hue";
-"Saturation" = "Saturation";
-"Brightness" = "Brightness";
+"Preset colors" = "Preset colors";
+"Custom color…" = "Custom color…";
+"Color plane" = "Color plane";
+"Lightness" = "Lightness";
+"Hex" = "Hex";
+"Use color" = "Use color";
+"Drag to change hue and lightness. Use arrow keys when focused." = "Drag to change hue and lightness. Use arrow keys when focused.";
 "Hex color" = "Hex color";
 "Reset color" = "Reset color";
 "Done" = "Done";

@@ -288,8 +288,13 @@
 "Symbol for %@" = "%@ için simge";
 "Custom color" = "Özel renk";
 "Hue" = "Renk tonu";
-"Saturation" = "Doygunluk";
-"Brightness" = "Parlaklık";
+"Preset colors" = "Hazır renkler";
+"Custom color…" = "Özel renk…";
+"Color plane" = "Renk havuzu";
+"Lightness" = "Açıklık";
+"Hex" = "HEX";
+"Use color" = "Bu rengi kullan";
+"Drag to change hue and lightness. Use arrow keys when focused." = "Renk tonunu ve açıklığı değiştirmek için sürükle. Odaktayken ok tuşlarını kullanabilirsin.";
 "Hex color" = "Hex renk kodu";
 "Reset color" = "Rengi sıfırla";
 "Done" = "Bitti";

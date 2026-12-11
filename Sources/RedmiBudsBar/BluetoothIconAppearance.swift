@@ -142,6 +142,29 @@ enum BluetoothIconInk: Codable, Hashable {
 struct BluetoothIconLook: Codable, Hashable {
     var glyph: BluetoothIconGlyph = .plain
     var ink: BluetoothIconInk = .palette(.system)
+    private(set) var savedCustom: BluetoothIconRGB?
+
+    init(glyph: BluetoothIconGlyph = .plain, ink: BluetoothIconInk = .palette(.system)) {
+        self.glyph = glyph
+        self.ink = ink
+    }
+
+    /// Older preferences stored the exact color only as the current ink.
+    var customColor: BluetoothIconRGB? {
+        if case .rgb(let rgb) = ink { return rgb }
+        return savedCustom
+    }
+
+    mutating func setInk(_ value: BluetoothIconInk) {
+        if case .rgb(let rgb) = value { savedCustom = rgb }
+        else if case .rgb(let previous) = ink { savedCustom = previous }
+        ink = value
+    }
+
+    mutating func resetInk(to value: BluetoothIconInk) {
+        ink = value
+        savedCustom = nil
+    }
 }
 
 struct BluetoothIconLooks: Codable, Equatable {
@@ -195,6 +218,13 @@ final class BluetoothIconAppearanceStore {
     private let defaults: UserDefaults
     private(set) var value: BluetoothIconAppearance
 
+    private struct ColorPreview: Equatable {
+        let state: BluetoothIconState
+        let rgb: BluetoothIconRGB
+    }
+    private var colorPreview: ColorPreview?
+    @ObservationIgnored var onColorPreviewChange: (() -> Void)?
+
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         if let data = defaults.data(forKey: Self.key), data.count <= 4_096,
@@ -206,6 +236,7 @@ final class BluetoothIconAppearanceStore {
     }
 
     func selectStyle(_ style: BluetoothIconStyle) {
+        cancelColorPreview()
         var next = value
         next.style = style
         if style == .custom, next.custom == nil { next.custom = .colorful }
@@ -223,7 +254,43 @@ final class BluetoothIconAppearanceStore {
     }
 
     func setInk(_ ink: BluetoothIconInk, for state: BluetoothIconState) {
-        customize(state) { $0.ink = ink }
+        customize(state) { $0.setInk(ink) }
+        cancelColorPreview(for: state)
+    }
+
+    func resetInk(for state: BluetoothIconState) {
+        customize(state) { $0.resetInk(to: BluetoothIconLooks.colorful[state].ink) }
+        cancelColorPreview(for: state)
+    }
+
+    /// Rendering may read the in-memory drag color; persisted preferences never do.
+    func displayedLook(for state: BluetoothIconState) -> BluetoothIconLook {
+        var look = value.look(for: state)
+        if value.style == .custom, let preview = colorPreview, preview.state == state {
+            look.ink = .rgb(preview.rgb)
+        }
+        return look
+    }
+
+    func hasColorPreview(for state: BluetoothIconState) -> Bool { colorPreview?.state == state }
+
+    func previewColor(_ rgb: BluetoothIconRGB, for state: BluetoothIconState) {
+        guard value.style == .custom else { return }
+        let next = ColorPreview(state: state, rgb: rgb)
+        guard colorPreview != next, displayedLook(for: state).ink != .rgb(rgb) else { return }
+        colorPreview = next
+        onColorPreviewChange?()
+    }
+
+    func commitColorPreview(for state: BluetoothIconState) {
+        guard let preview = colorPreview, preview.state == state else { return }
+        setInk(.rgb(preview.rgb), for: state)
+    }
+
+    func cancelColorPreview(for state: BluetoothIconState? = nil) {
+        guard let preview = colorPreview, state == nil || preview.state == state else { return }
+        colorPreview = nil
+        onColorPreviewChange?()
     }
 
     private func customize(_ state: BluetoothIconState, edit: (inout BluetoothIconLook) -> Void) {
@@ -238,6 +305,7 @@ final class BluetoothIconAppearanceStore {
     }
 
     func reset() {
+        cancelColorPreview()
         if value != .default { value = .default }
         defaults.removeObject(forKey: Self.key)
     }
