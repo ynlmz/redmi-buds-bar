@@ -10,10 +10,10 @@ struct BluetoothMenuDevice: Equatable, Identifiable {
     let supported: Bool
 
     static func supportsActions(major: UInt32, minor: UInt32, isKnownBuds: Bool) -> Bool {
-        // Bluetooth Assigned Numbers: A/V major class 4, peripheral major class 5.
-        // An unclassified known Buds model is safe; a peripheral class is never actionable.
-        guard major != 5 else { return false }
-        return isKnownBuds || (major == 4 && [1, 2, 5, 6, 7].contains(minor))
+        // Accept supported A/V classes, or a recognized earbuds model reported as
+        // unclassified. A friendly name never turns a phone, keyboard or mouse into headphones.
+        if major == 4 { return [1, 2, 5, 6, 7].contains(minor) || (minor == 0 && isKnownBuds) }
+        return (major == 0 || major == 31) && isKnownBuds
     }
 
     static func groups(_ entries: [Self]) -> (connected: [Self], paired: [Self]) {
@@ -55,40 +55,81 @@ final class BluetoothMenuRequests {
 @MainActor
 @Observable
 final class BluetoothDeviceMenu {
+    let shortcutTargets: DeviceShortcutTargets
     let requests = BluetoothMenuRequests()
+    private let connectionTimeout: Duration
+    private let pairedEndpoints: @MainActor () -> [PairedAudioEndpoint]
     let powerControl = BluetoothPowerControl()
     var readPowerOnce: (() -> Bool?)?
-    var helperAvailable: Bool { Blueutil.executable() != nil }
+    private let powerOptIn: () -> Bool
+    private let hasPowerHelper: () -> Bool
+    private let runPower: (Bool) async -> Bool
+    var helperAvailable: Bool { hasPowerHelper() }
+    var powerShortcutsAvailable: Bool { powerOptIn() && helperAvailable }
 
-    func changePower(_ on: Bool) {
-        powerControl.request(on, current: powered,
-            permitted: UserDefaults.standard.bool(forKey: Blueutil.preferenceKey) && helperAvailable && requests.pending == nil,
-            run: Blueutil.setPower, readOnce: { [weak self] in self?.readPowerOnce?() })
+    init(powerOptIn: @escaping () -> Bool = { UserDefaults.standard.bool(forKey: Blueutil.preferenceKey) },
+         hasPowerHelper: @escaping () -> Bool = { Blueutil.executable() != nil },
+         runPower: @escaping (Bool) async -> Bool = Blueutil.setPower,
+         defaults: UserDefaults = .standard,
+         connectionTimeout: Duration = .seconds(12),
+         pairedEndpoints: @escaping @MainActor () -> [PairedAudioEndpoint] = { PairedAudioEndpoint.systemInventory() }) {
+        self.shortcutTargets = DeviceShortcutTargets(defaults: defaults)
+        self.pairedEndpoints = pairedEndpoints
+        self.connectionTimeout = connectionTimeout
+        self.powerOptIn = powerOptIn
+        self.hasPowerHelper = hasPowerHelper
+        self.runPower = runPower
     }
+
+    private func requestPower(_ on: Bool, current: Bool?, completion: ((BluetoothPowerControl.Failure?) -> Void)? = nil) {
+        powerControl.request(on, current: current,
+            permitted: powerShortcutsAvailable && requests.pending == nil,
+            run: runPower, readOnce: { [weak self] in self?.readPowerOnce?() }, completion: completion)
+    }
+
+    func changePower(_ on: Bool) { requestPower(on, current: powered) }
+
+    func performPowerShortcut(_ action: ShortcutAction, feedback: @escaping (String) -> Void) {
+        guard action.isPowerAction else { return }
+        guard powerShortcutsAvailable else { feedback(tr("Bluetooth power shortcuts unavailable")); return }
+        guard requests.pending == nil, powerControl.target == nil else { return }
+        // A shortcut works with either icon style. Read once on a deliberate press,
+        // not on a timer: the menu-bar power observer may be stopped in earbuds mode.
+        guard let current = readPowerOnce?(), let desired = action.desiredPower(current: current) else {
+            feedback(tr("Bluetooth status unavailable")); return
+        }
+        let confirmed = desired ? tr("Bluetooth is on") : tr("Bluetooth is off")
+        guard current != desired else { feedback(confirmed); return }
+        requestPower(desired, current: current) { failure in
+            switch failure {
+            case nil: feedback(confirmed)
+            case .helper: feedback(tr("Bluetooth power command failed. Use Bluetooth Settings."))
+            case .notConfirmed: feedback(tr("The Mac did not confirm the change. Check Bluetooth Settings."))
+            }
+        }
+    }
+
     private var receiver: ConnectionReceiver?
+    private var deadline: Task<Void, Never>?
+    // The framework may still message its delegate after our UI deadline. Keep at
+    // most one inert relay per affected device, rather than leaking one per retry.
+    private var recoveryRelays: [String: ConnectionReceiver] = [:]
     var beforeDisconnect: ((String) -> Void)?
     var allowConnection: ((String) -> Void)?
     var refresh: (() -> Void)?
     var power: (() -> Bool?)?
     var openBuds: (() -> Void)?
 
-    private static func readDevices() -> [(BluetoothMenuDevice, IOBluetoothDevice)] {
-        let devices = (IOBluetoothDevice.pairedDevices() as? [IOBluetoothDevice]) ?? []
-        return devices.compactMap { device in
-            guard let id = device.addressString else { return nil }
-            let name = device.name ?? tr("Unknown device")
-            return (BluetoothMenuDevice(id: id, name: name, connected: device.isConnected(),
-                supported: BluetoothMenuDevice.supportsActions(major: UInt32(device.deviceClassMajor),
-                    minor: UInt32(device.deviceClassMinor), isKnownBuds: BudsModel.isRedmiBuds(name: name))), device)
-        }
-    }
-
     private(set) var devices: [BluetoothMenuDevice] = []
     private(set) var powered: Bool?
 
-    func update() {
-        let next = Self.readDevices().map(\.0)
+    func refreshPairedDevices() {
+        let next = pairedEndpoints().map(\.row)
         if devices != next { devices = next }
+    }
+
+    func update() {
+        refreshPairedDevices()
         updatePower()
     }
 
@@ -104,38 +145,127 @@ final class BluetoothDeviceMenu {
         }
     }
 
+    func performDeviceShortcut(_ action: ShortcutAction, feedback: @escaping (String) -> Void) {
+        guard let intent = action.connectionIntent else { return }
+        guard let target = shortcutTargets[action] else {
+            feedback(tr("Choose an audio device in Keyboard shortcuts.")); return
+        }
+        // Unlike the menu, shortcuts may run while the menu-bar power observer is stopped.
+        // Only read on a deliberate press; never enable the radio or connect on launch.
+        changeConnection(id: target.id, intent: intent, readPower: { self.readPowerOnce?() }, feedback: feedback)
+    }
+
     func changeConnection(_ request: BluetoothMenuRequests.Request) {
-        guard powerControl.target == nil, let (row, device) = Self.readDevices().first(where: { $0.0.id == request.id }),
-              requests.begin(request, powered: power?() == true, supported: row.supported,
-                             connected: row.connected) else { return }
+        changeConnection(id: request.id, intent: request.connect ? .connect : .disconnect,
+                         readPower: { self.power?() }, feedback: nil)
+    }
+
+    private func changeConnection(id: String, intent: DeviceConnectionIntent, readPower: () -> Bool?,
+                                  feedback: ((String) -> Void)?) {
+        guard requests.pending == nil, powerControl.target == nil else {
+            feedback?(tr("Another Bluetooth change is in progress.")); return
+        }
+        guard let on = readPower() else { feedback?(tr("Bluetooth status unavailable")); return }
+        guard on else { feedback?(tr("Bluetooth is off")); return }
+
+        // Resolve the explicitly selected identity from the current paired list, not a
+        // remembered name, visible row, or another device of the same model.
+        guard let endpoint = pairedEndpoints().first(where: { $0.row.id == id }), endpoint.row.supported else {
+            feedback?(tr("The selected audio device is no longer available.")); return
+        }
+        let row = endpoint.row
+        // Compute toggle direction from this exact live endpoint, never cached UI,
+        // the previous keypress, or a guessed state.
+        let request = BluetoothMenuRequests.Request(id: row.id, connect: intent.desiredConnection(whileConnected: row.connected))
+        guard row.connected != request.connect else {
+            feedback?(request.connect ? tr("%@ is already connected.", row.name) : tr("%@ is already disconnected.", row.name))
+            return
+        }
+        guard requests.begin(request, powered: on, supported: row.supported, connected: row.connected) else { return }
+        // A callback from a finished attempt must not clear a newer request to the same device.
+        let attempt = UUID()
+        currentAttempt = attempt
+        let complete: (Bool) -> Void = { [weak self] success in
+            guard let self, self.currentAttempt == attempt else { return }
+            self.currentAttempt = nil
+            if !success && !request.connect { self.allowConnection?(request.id) }
+            self.requests.finish(request, succeeded: success, name: row.name)
+            self.deadline?.cancel()
+            self.deadline = nil
+            self.receiver?.onResult = nil
+            self.receiver = nil
+            self.refresh?()
+            self.update()
+            if success {
+                feedback?(request.connect ? tr("Connected to %@.", row.name) : tr("Disconnected from %@.", row.name))
+            } else {
+                feedback?(request.connect ? tr("Could not connect to %@.", row.name) : tr("Could not disconnect %@.", row.name))
+            }
+        }
         if request.connect {
             allowConnection?(request.id)
-            let receiver = ConnectionReceiver { [weak self] success in
-                onMain { self?.finish(request, success: success, name: row.name) }
+            let recovery = recoveryRelays[request.id]
+            let retryNeedsReadback = recovery != nil
+            let delegate = recovery ?? ConnectionReceiver()
+            delegate.onResult = { [weak self] success in
+                // On a retry after a missing completion the same long-lived target
+                // may receive an old callback. Trust live link state, never that
+                // callback's raw status; errors are resolved by the deadline.
+                guard let self, self.currentAttempt == attempt else { return }
+                if retryNeedsReadback {
+                    if self.linkIsConnected(request.id) { complete(true) }
+                } else { complete(success) }
             }
-            self.receiver = receiver
-            // The public IOBluetooth API opens a Classic link; macOS owns profile routing.
-            let result = device.openConnection(receiver, withPageTimeout: 0x2000, authenticationRequired: true)
-            if result != kIOReturnSuccess { finish(request, success: false, name: row.name) }
+            receiver = delegate
+            guard endpoint.open(delegate) == kIOReturnSuccess else { complete(false); return }
+            guard currentAttempt == attempt else { return }
+            let timeout = connectionTimeout
+            deadline = Task { [weak self] in
+                try? await Task.sleep(for: timeout)
+                guard !Task.isCancelled, let self, self.currentAttempt == attempt else { return }
+                self.recoveryRelays[request.id] = delegate
+                complete(self.linkIsConnected(request.id))
+            }
         } else {
             beforeDisconnect?(request.id)
-            let result = device.closeConnection()
-            if result != kIOReturnSuccess { allowConnection?(request.id) }
-            finish(request, success: result == kIOReturnSuccess, name: row.name)
+            complete(endpoint.close() == kIOReturnSuccess)
         }
     }
 
-    private func finish(_ request: BluetoothMenuRequests.Request, success: Bool, name: String) {
-        requests.finish(request, succeeded: success, name: name)
-        receiver = nil
-        refresh?()
-        update()
+    private func linkIsConnected(_ id: String) -> Bool {
+        pairedEndpoints().contains { $0.row.id == id && $0.row.supported && $0.row.connected }
+    }
+
+    private var currentAttempt: UUID?
+}
+
+@MainActor
+final class ConnectionReceiver: NSObject {
+    var onResult: ((Bool) -> Void)?
+    @objc nonisolated func connectionComplete(_ device: IOBluetoothDevice, status: IOReturn) {
+        onMain { self.onResult?(status == kIOReturnSuccess) }
     }
 }
 
-/// IOBluetooth's public asynchronous connection callback target.
-private final class ConnectionReceiver: NSObject {
-    let finish: (Bool) -> Void
-    init(_ finish: @escaping (Bool) -> Void) { self.finish = finish }
-    @objc func connectionComplete(_ device: IOBluetoothDevice, status: IOReturn) { finish(status == kIOReturnSuccess) }
+/// Snapshot and operations are bound to the same framework device. IOBluetooth opens
+/// a Classic link; macOS owns individual audio profiles and audio output routing.
+@MainActor
+struct PairedAudioEndpoint {
+    let row: BluetoothMenuDevice
+    let open: (ConnectionReceiver) -> IOReturn
+    let close: () -> IOReturn
+
+    static func systemInventory() -> [Self] {
+        let paired = (IOBluetoothDevice.pairedDevices() as? [IOBluetoothDevice]) ?? []
+        return paired.compactMap { device in
+            guard let id = device.addressString else { return nil }
+            let name = device.name ?? tr("Unknown device")
+            let row = BluetoothMenuDevice(id: id, name: name, connected: device.isConnected(),
+                supported: BluetoothMenuDevice.supportsActions(major: UInt32(device.deviceClassMajor),
+                    minor: UInt32(device.deviceClassMinor), isKnownBuds: BudsModel.isRedmiBuds(name: name)))
+            return Self(row: row,
+                open: { device.openConnection($0, withPageTimeout: 0x2000, authenticationRequired: true) },
+                close: { device.closeConnection() })
+        }
+    }
 }
