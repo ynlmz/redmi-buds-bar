@@ -93,32 +93,50 @@ import Testing
     #expect((try? JSONDecoder().decode(BluetoothIconRGB.self, from: invalid)) == nil)
 }
 
-@Test @MainActor func appearanceNativeColorPanelRoutesOnlyRealSelectionsAndCancelsQueuedOpening() async throws {
-    var window: NSColorPanel?
-    var edits: [BluetoothIconRGB] = []
-    let coordinator = BluetoothAppearanceColorPanel(orderPanel: { window = $0 })
-    defer { coordinator.dismiss() }
+@Test @MainActor func appearanceColorEditorAppliesOnlyCompleteHexAndKeepsOtherStates() throws {
+    let f = AppearanceFixture(); defer { f.cleanup() }
+    f.store.selectStyle(.custom)
+    let original = f.store.value
+    var draft = BluetoothIconColorDraft(rgb: .init(red: 21, green: 180, blue: 90))
+    func type(_ raw: String) {
+        if let rgb = draft.typeHex(raw) { f.store.setInk(.rgb(rgb), for: .connected) }
+    }
 
-    coordinator.presentAfterClosingPopover(color: .red) { edits.append($0) }
-    coordinator.dismiss() // dismissing the accessory panel invalidates the pending color window
-    try await Task.sleep(for: .milliseconds(25))
-    #expect(window == nil && edits.isEmpty)
+    for invalid in ["", "#F", "#12345", "#FFFFFF77", "###FFFFFF", "#ABZZ01", "0xFF0066", "😀😀😀😀😀😀"] {
+        type(invalid)
+        #expect(!draft.isValidHex)
+        #expect(f.store.value == original)
+    }
+    type("  #1a38fE  ")
+    #expect(draft.isValidHex)
+    #expect(draft.hsv.rgb.hex == "#1A38FE")
+    #expect(f.store.value.look(for: .connected).ink == .rgb(.init(red: 26, green: 56, blue: 254)))
+    #expect(f.store.value.look(for: .idle) == original.look(for: .idle))
+    #expect(f.store.value.look(for: .poweredOff) == original.look(for: .poweredOff))
+    #expect(BluetoothIconAppearanceStore(defaults: f.defaults).value == f.store.value)
+    type(String(repeating: "F", count: 2_000))
+    #expect(!draft.isValidHex && draft.hex.count <= 24)
+    #expect(f.store.value.look(for: .connected).ink == .rgb(.init(red: 26, green: 56, blue: 254)))
+}
 
-    coordinator.presentAfterClosingPopover(color: .red) { edits.append($0) }
-    let deadline = ContinuousClock.now + .seconds(1)
-    while window == nil && ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(2)) }
-    let panel = try #require(window)
-    #expect(!panel.isVisible && !panel.showsAlpha && panel.isContinuous)
-    #expect(edits.isEmpty) // opening preselects red without persisting it as a custom color
-    panel.color = NSColor(srgbRed: 0, green: 0.5, blue: 1, alpha: 1)
-    _ = NSApplication.shared.sendAction(NSSelectorFromString("colorChanged:"), to: coordinator, from: panel)
-    #expect(edits.last == .init(red: 0, green: 128, blue: 255))
-
-    coordinator.dismiss()
-    let count = edits.count
-    panel.color = .black
-    _ = NSApplication.shared.sendAction(NSSelectorFromString("colorChanged:"), to: coordinator, from: panel)
-    #expect(edits.count == count)
+@Test func appearanceColorEditorSlidersRoundTripAndResynchronizeHex() {
+    let inputs = ["#000000", "#FFFFFF", "#34C759", "#007AFF", "#FF00FF", "#B0B0B0", "#123456", "#FF8000"]
+    for input in inputs {
+        if let rgb = BluetoothIconRGB(hex: input) { #expect(BluetoothIconHSV(rgb: rgb).rgb.hex == input) }
+        else { Issue.record("Could not parse \\(input)") }
+    }
+    var draft = BluetoothIconColorDraft(rgb: .init(red: 128, green: 128, blue: 128))
+    #expect(draft.adjust(.hue, to: 1.0 / 3) == nil) // gray can remember a hue without overwriting a preset
+    #expect(draft.adjust(.saturation, to: 1)?.hex == "#008000")
+    #expect(draft.adjust(.brightness, to: 2)?.hex == "#00FF00")
+    #expect(draft.adjust(.brightness, to: 5) == nil) // clamped
+    #expect(draft.hex == "#00FF00")
+    #expect(draft.typeHex("0000ff")?.hex == "#0000FF")
+    #expect(abs(draft.value(for: .hue) - 2.0 / 3) < 0.001)
+    #expect(draft.adjust(.hue, to: 1)?.hex == "#FF0000")
+    #expect(draft.typeHex("#notyet") == nil)
+    #expect(draft.adjust(.brightness, to: 0)?.hex == "#000000")
+    #expect(draft.isValidHex && draft.hex == "#000000")
 }
 
 @Test func appearanceGeometryScalesTheGlyphRingDiameterAndBothStrokesTogether() {
@@ -131,6 +149,8 @@ import Testing
         let ratio = size.scale
         #expect(geometry.glyphOpticalBounds.width == system.glyphOpticalBounds.width * ratio)
         #expect(geometry.glyphOpticalBounds.height == system.glyphOpticalBounds.height * ratio)
+        #expect(geometry.stemWidth == system.stemWidth * ratio)
+        #expect(geometry.diagonalWidth == system.diagonalWidth * ratio)
         #expect(geometry.ringDiameter == system.ringDiameter * ratio)
         #expect(geometry.ringTrackWidth == system.ringTrackWidth * ratio)
         #expect(geometry.ringProgressWidth == system.ringProgressWidth * ratio)
@@ -203,6 +223,40 @@ private func inkBounds(_ bitmap: NSBitmapImageRep, alpha: CGFloat = 0.55) throws
     }
 }
 
+@Test @MainActor func appearanceGlyphHasNativeWeightAndEqualRingClearancesAtEverySize() throws {
+    for size in BluetoothIconSize.allCases {
+        for glyph in BluetoothIconGlyph.allCases {
+            let look = BluetoothIconLook(glyph: glyph)
+            let image = BluetoothIconRenderer.makeImage(look: look, size: size, ringPercent: nil)
+            let full = BluetoothIconRenderer.makeImage(look: look, size: size, ringPercent: 100)
+            let pixels = try iconBitmap(image)
+            let glyphBounds = try inkBounds(pixels, alpha: 0.55)
+            let ringBounds = try inkBounds(iconBitmap(full), alpha: 0.55)
+            let north = glyphBounds.minY - ringBounds.minY
+            let south = ringBounds.maxY - glyphBounds.maxY
+            let west = glyphBounds.minX - ringBounds.minX
+            let east = ringBounds.maxX - glyphBounds.maxX
+            #expect(min(north, south, west, east) > 0)
+            #expect(abs(north - south) <= 1 && abs(west - east) <= 1)
+            if size == .system && glyph == .plain {
+                #expect(abs(glyphBounds.height - 28) <= 1)
+                #expect(abs(glyphBounds.width - 17) <= 1)
+                // Prior template had ~151/134 lit pixels at comparable
+                // respective thresholds on the same screen; native ~188/177.
+                func count(above cutoff: CGFloat) -> Int {
+                    (0..<pixels.pixelsHigh).reduce(0) { result, y in
+                        result + (0..<pixels.pixelsWide).count {
+                            (pixels.colorAt(x: $0, y: y)?.alphaComponent ?? 0) >= cutoff
+                        }
+                    }
+                }
+                #expect((176...201).contains(count(above: 125.0 / 229)))
+                #expect((165...190).contains(count(above: 153.0 / 229)))
+            }
+        }
+    }
+}
+
 @Test @MainActor func appearanceRendererKeepsDistinctGlyphsAndDoesNotTintTheBackground() throws {
     let dot = BluetoothIconRenderer.makeImage(look: .init(glyph: .dot, ink: .palette(.system)),
                                              size: .system, ringPercent: nil)
@@ -241,7 +295,8 @@ private func inkBounds(_ bitmap: NSBitmapImageRep, alpha: CGFloat = 0.55) throws
                 "Live preview", "Style", "Icon size", "System", "Colorful", "Custom", "System size", "Slightly larger",
                 "Large", "Customize each state", "Reset appearance", "Earbuds connected", "Earbuds not connected",
                 "Bluetooth off", "Plain", "Dotted", "Slashed", "Color", "Green", "Blue", "Purple", "Orange",
-                "Red", "Gray", "Color for %@", "Symbol for %@", "Custom color", "Custom color…", "%@, %@"]
+                "Red", "Gray", "Color for %@", "Symbol for %@", "Custom color", "%@, %@", "Hue", "Saturation",
+                "Brightness", "Hex color", "Done", "Reset color", "Enter six hexadecimal digits, such as #34C759."]
     for code in Localizer.supported {
         let path = try #require(resources.path(forResource: code, ofType: "lproj"))
         let localized = try #require(Bundle(path: path))
@@ -271,7 +326,6 @@ private func inkBounds(_ bitmap: NSBitmapImageRep, alpha: CGFloat = 0.55) throws
     let localizer = Localizer.shared; let original = localizer.choice
     defer { localizer.choice = original }
     let fixture = AppearanceFixture(); defer { fixture.cleanup() }
-    let colorPanel = BluetoothAppearanceColorPanel()
     let output = ProcessInfo.processInfo.environment["RBB_APPEARANCE_RENDER_DIR"].map(URL.init(fileURLWithPath:))
     if let output { try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true) }
     for language in [Localizer.Choice.english, .turkish, .spanish] {
@@ -279,7 +333,11 @@ private func inkBounds(_ bitmap: NSBitmapImageRep, alpha: CGFloat = 0.55) throws
         for scheme in [ColorScheme.light, .dark] {
             let appearance = scheme == .dark ? "dark" : "light"
             let fill = scheme == .dark ? Color(white: 0.14) : Color(white: 0.97)
-            for style in BluetoothIconStyle.allCases {
+            let variants: [(name: String, style: BluetoothIconStyle, editing: BluetoothIconState?)] = [
+                ("system", .system, nil), ("colorful", .colorful, nil), ("custom", .custom, nil), ("editing", .custom, .connected)
+            ]
+            for variant in variants {
+                let style = variant.style
                 // Yield between AppKit renders so the app tests with independent timeouts
                 // can make progress on the main actor. Each render is synchronous.
                 await Task.yield()
@@ -293,19 +351,82 @@ private func inkBounds(_ bitmap: NSBitmapImageRep, alpha: CGFloat = 0.55) throws
                 }
                 let content = BluetoothAppearanceSettings(store: fixture.store,
                                                           batteryStyle: style == .system ? .off : .ring,
-                                                          colorPanel: colorPanel)
+                                                          initiallyEditing: variant.editing)
                     .padding(14).frame(width: Theme.panelWidth).fixedSize(horizontal: false, vertical: true)
                     .background(fill).environment(\.colorScheme, scheme).environment(\.locale, localizer.locale)
                 let image = try nativePanelBitmap(content, scheme: scheme)
                 #expect(image.size.width == Theme.panelWidth)
-                #expect((170..<510).contains(Int(image.size.height)))
+                #expect((170..<720).contains(Int(image.size.height)))
                 if let output {
                     let png = try #require(image.representation(using: .png, properties: [:]))
-                    try png.write(to: output.appendingPathComponent("\(language.rawValue)-\(appearance)-\(style.rawValue).png"))
+                    try png.write(to: output.appendingPathComponent("\(language.rawValue)-\(appearance)-\(variant.name).png"))
                 }
             }
         }
     }
+}
+
+/// Send events to this transparent test window only, never to the user's session.
+@Test(requiresPanelRendering) @MainActor func appearanceInlineEditorHandlesActualClicksInTheSamePanel() async throws {
+    _ = NSApplication.shared
+    let f = AppearanceFixture(); defer { f.cleanup() }
+    let localizer = Localizer.shared, originalLanguage = localizer.choice
+    localizer.choice = .english
+    defer { localizer.choice = originalLanguage }
+    f.store.selectStyle(.custom)
+    f.store.selectSize(.large)
+    f.store.setGlyph(.dot, for: .connected)
+    let reference = f.store.value
+    let height: CGFloat = 730
+    let content = BluetoothAppearanceSettings(store: f.store, batteryStyle: .ring)
+        .padding(14).frame(width: Theme.panelWidth, height: height, alignment: .topLeading)
+        .environment(\.locale, Locale(identifier: "en")).environment(\.colorScheme, .light)
+    let host = NSHostingView(rootView: content)
+    let frame = NSRect(x: 0, y: 0, width: Theme.panelWidth, height: height)
+    let window = NSPanel(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel],
+                         backing: .buffered, defer: false)
+    window.contentView = host
+    window.appearance = NSAppearance(named: .aqua)
+    host.frame = frame
+    window.animationBehavior = .none
+    window.setFrameOrigin(NSPoint(x: -4_000, y: -4_000))
+    window.alphaValue = 0
+    window.orderFront(nil)
+    defer { window.orderOut(nil) }
+
+    func click(_ x: CGFloat, _ yFromTop: CGFloat) throws {
+        localizer.choice = .english
+        host.layoutSubtreeIfNeeded()
+        for kind in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            let event = try #require(NSEvent.mouseEvent(with: kind, location: NSPoint(x: x, y: height - yFromTop),
+                modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                context: nil, eventNumber: 1, clickCount: 1, pressure: 1))
+            window.sendEvent(event)
+        }
+    }
+
+    func waitUntil(_ condition: () -> Bool) async throws {
+        let deadline = ContinuousClock.now + .seconds(1)
+        while !condition() && ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(5)) }
+        try #require(condition())
+    }
+
+    // Controls as laid out by the real 354pt Appearance settings view.
+    try click(315, 342) // connected color swatch
+    try await Task.sleep(for: .milliseconds(50))
+    #expect(f.store.value == reference) // opening is not a preference edit
+    try click(106, 409) // Blue preset in the inline editor
+    try await waitUntil { f.store.value.look(for: .connected).ink == .palette(.blue) }
+    #expect(f.store.value.look(for: .idle) == reference.look(for: .idle))
+    #expect(f.store.value.look(for: .poweredOff) == reference.look(for: .poweredOff))
+    try click(289, 381) // Reset color, without resetting shape/size/other states
+    try await waitUntil { f.store.value == reference }
+    try click(294, 513) // Done
+    try await Task.sleep(for: .milliseconds(50))
+    try click(106, 409) // the editor/preset is no longer here
+    try await Task.sleep(for: .milliseconds(50))
+    #expect(f.store.value == reference)
+    #expect(window.alphaValue == 0 && !window.isKeyWindow)
 }
 
 @Test(requiresPanelRendering) @MainActor func appearanceLinkOnlyOccupiesRoomForBluetoothAndReturnsToSettings() throws {

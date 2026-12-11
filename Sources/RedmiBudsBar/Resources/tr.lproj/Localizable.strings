@@ -286,5 +286,11 @@
 "Color for %@" = "%@ için renk";
 "Symbol for %@" = "%@ için simge";
 "Custom color" = "Özel renk";
-"Custom color…" = "Özel renk…";
+"Hue" = "Renk tonu";
+"Saturation" = "Doygunluk";
+"Brightness" = "Parlaklık";
+"Hex color" = "Hex renk kodu";
+"Reset color" = "Rengi sıfırla";
+"Done" = "Bitti";
+"Enter six hexadecimal digits, such as #34C759." = "Örneğin #34C759 gibi altı haneli bir hex renk kodu gir.";
 "%@, %@" = "%@, %@";

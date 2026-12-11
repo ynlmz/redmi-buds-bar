@@ -44,7 +44,6 @@ struct PanelView: View {
     let shortcuts: GlobalShortcuts
     let deviceMenu: BluetoothDeviceMenu
     let bluetoothAppearance: BluetoothIconAppearanceStore
-    let colorPanel: BluetoothAppearanceColorPanel
     let onContentHeightChange: (CGFloat) -> Void
     @AppStorage("selectedPanelTab") private var storedTab = PanelTab.noise.rawValue
     @ViewState private var page = BudsPanelPage.controls
@@ -96,7 +95,7 @@ struct PanelView: View {
                     deviceShortcuts: DeviceShortcutsCard(menu: deviceMenu, shortcuts: shortcuts)
                 )
             } else if page == .appearance && iconStyle == .bluetooth {
-                BluetoothAppearanceSettings(store: bluetoothAppearance, batteryStyle: batteryStyle, colorPanel: colorPanel)
+                BluetoothAppearanceSettings(store: bluetoothAppearance, batteryStyle: batteryStyle)
             } else if page == .settings || page == .appearance {
                 SettingsCard(model: model, iconStyle: $iconStyle, openShortcuts: { page = .shortcuts },
                              openAppearance: { page = .appearance })

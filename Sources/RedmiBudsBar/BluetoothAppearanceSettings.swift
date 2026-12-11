@@ -5,7 +5,15 @@ import SwiftUI
 struct BluetoothAppearanceSettings: View {
     let store: BluetoothIconAppearanceStore
     let batteryStyle: MenuBarBatteryStyle
-    let colorPanel: BluetoothAppearanceColorPanel
+    @Environment(\.colorScheme) private var scheme
+    @State private var editingState: BluetoothIconState?
+
+    init(store: BluetoothIconAppearanceStore, batteryStyle: MenuBarBatteryStyle,
+         initiallyEditing: BluetoothIconState? = nil) {
+        self.store = store
+        self.batteryStyle = batteryStyle
+        _editingState = State(initialValue: initiallyEditing)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -30,7 +38,7 @@ struct BluetoothAppearanceSettings: View {
                 VStack(alignment: .leading, spacing: 5) {
                     Text(tr("Style")).font(.callout).accessibilityHidden(true)
                     Picker(tr("Style"), selection: Binding(get: { store.value.style }, set: { style in
-                        colorPanel.dismiss()
+                        editingState = nil
                         store.selectStyle(style)
                     })) {
                         ForEach(BluetoothIconStyle.allCases) { style in
@@ -48,13 +56,22 @@ struct BluetoothAppearanceSettings: View {
                 Card(title: tr("Customize each state")) {
                     ForEach(BluetoothIconState.allCases) { state in
                         if state != .connected { Divider() }
-                        BluetoothIconCustomRow(state: state, store: store, colorPanel: colorPanel)
+                        BluetoothIconCustomRow(state: state, store: store, editing: editingState == state) {
+                            editingState = editingState == state ? nil : state
+                        }
+                        if editingState == state {
+                            let ink = store.value.look(for: state).ink
+                            BluetoothIconColorEditor(state: state, store: store,
+                                                     startingRGB: BluetoothIconColorEditor.readRGB(ink, scheme: scheme)) {
+                                editingState = nil
+                            }
+                        }
                     }
                 }
             }
 
             Button {
-                colorPanel.dismiss()
+                editingState = nil
                 store.reset()
             } label: {
                 Label(tr("Reset appearance"), systemImage: "arrow.counterclockwise")
@@ -65,7 +82,6 @@ struct BluetoothAppearanceSettings: View {
             .disabled(store.value == .default)
             .padding(.horizontal, 2)
         }
-        .onDisappear { colorPanel.dismiss() }
     }
 
     private var sizeSetting: some View {
@@ -125,8 +141,8 @@ private struct BluetoothIconPreview: View {
 private struct BluetoothIconCustomRow: View {
     let state: BluetoothIconState
     let store: BluetoothIconAppearanceStore
-    let colorPanel: BluetoothAppearanceColorPanel
-    @State private var paletteOpen = false
+    let editing: Bool
+    let openColorEditor: () -> Void
 
     var body: some View {
         HStack(spacing: 8) {
@@ -134,9 +150,8 @@ private struct BluetoothIconCustomRow: View {
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 4)
             glyphMenu
-            paletteButton
+            colorButton
         }
-        .accessibilityIdentifier("bluetooth-icon-custom-\(state.rawValue)")
     }
 
     private var glyphMenu: some View {
@@ -154,58 +169,16 @@ private struct BluetoothIconCustomRow: View {
         .accessibilityLabel(title).accessibilityValue(glyph.title)
     }
 
-    private var paletteButton: some View {
+    private var colorButton: some View {
         let ink = store.value.look(for: state).ink
-        return Button { paletteOpen.toggle() } label: {
-            InkSwatch(ink: ink, selected: false).frame(width: 25, height: 25)
+        return Button(action: openColorEditor) {
+            BluetoothInkSwatch(ink: ink, selected: editing).frame(width: 25, height: 25)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(tr("Color for %@", state.title)).accessibilityValue(ink.title)
+        .accessibilityIdentifier("bluetooth-icon-edit-color-\(state.rawValue)")
+        .accessibilityAddTraits(editing ? .isSelected : [])
         .help(tr("Color for %@", state.title))
-        .popover(isPresented: $paletteOpen, arrowEdge: .trailing) {
-            VStack(alignment: .leading, spacing: 9) {
-                Text(tr("Color")).font(.caption.weight(.semibold))
-                HStack(spacing: 2) {
-                    ForEach(BluetoothIconPaletteColor.allCases, id: \.self) { color in
-                        let option = BluetoothIconInk.palette(color)
-                        Button {
-                            paletteOpen = false
-                            colorPanel.dismiss()
-                            store.setInk(option, for: state)
-                        } label: {
-                            InkSwatch(ink: option, selected: ink == option).frame(width: 25, height: 25)
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain).help(color.title).accessibilityLabel(color.title)
-                        .accessibilityAddTraits(ink == option ? .isSelected : [])
-                    }
-                }
-                Divider()
-                Button(tr("Custom color…")) {
-                    paletteOpen = false
-                    // Let the native popover relinquish focus before ordering the native color panel.
-                    colorPanel.presentAfterClosingPopover(color: ink.nsColor) { store.setInk(.rgb($0), for: state) }
-                }
-                .buttonStyle(.borderless)
-            }
-            .padding(12)
-        }
-    }
-}
-
-private struct InkSwatch: View {
-    let ink: BluetoothIconInk
-    let selected: Bool
-
-    var body: some View {
-        ZStack {
-            Circle().fill(ink.isTemplate ? Color.primary : Color(nsColor: ink.nsColor))
-                .frame(width: 13, height: 13)
-            Circle().strokeBorder(selected ? Theme.accent : Color.secondary.opacity(0.35),
-                                  lineWidth: selected ? 1.5 : 0.75)
-                .frame(width: 19, height: 19)
-        }
-        .accessibilityHidden(true)
     }
 }

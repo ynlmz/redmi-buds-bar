@@ -286,5 +286,11 @@
 "Color for %@" = "Color for %@";
 "Symbol for %@" = "Symbol for %@";
 "Custom color" = "Custom color";
-"Custom color…" = "Custom color…";
+"Hue" = "Hue";
+"Saturation" = "Saturation";
+"Brightness" = "Brightness";
+"Hex color" = "Hex color";
+"Reset color" = "Reset color";
+"Done" = "Done";
+"Enter six hexadecimal digits, such as #34C759." = "Enter six hexadecimal digits, such as #34C759.";
 "%@, %@" = "%@, %@";

@@ -24,7 +24,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let bluetoothStatus = NativeBluetoothStatus()
     private let bluetoothMenu = BluetoothDeviceMenu()
     private let bluetoothAppearance = BluetoothIconAppearanceStore()
-    private let bluetoothColorPanel = BluetoothAppearanceColorPanel()
     private var lastKnownBluetoothLook = BluetoothIconState.poweredOff
     private enum StatusArtwork: Equatable {
         case earbuds(ring: Int?)
@@ -266,7 +265,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         let content: AnyView = switch mode {
         case .buds: AnyView(PanelView(model: model, shortcuts: shortcuts, deviceMenu: bluetoothMenu,
-                                      bluetoothAppearance: bluetoothAppearance, colorPanel: bluetoothColorPanel,
+                                      bluetoothAppearance: bluetoothAppearance,
                                       onContentHeightChange: onHeight))
         case .bluetooth: AnyView(BluetoothPanelView(controller: bluetoothMenu, model: model, onHeight: onHeight))
         }
@@ -326,7 +325,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func closePanel() {
         guard let panel, panel.isVisible else { return }
         shortcuts.cancelRecording()
-        bluetoothColorPanel.dismiss()
         removeMonitors()
         panel.orderOut(nil)
         if panelMode == .bluetooth { self.panel = nil }
