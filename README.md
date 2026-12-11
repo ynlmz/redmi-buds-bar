@@ -16,6 +16,7 @@ Requires **macOS 14 or later** on Apple Silicon or Intel.
 
 - **Earbuds icon:** click it to open the Buds panel with your model’s controls.
 - **Bluetooth icon:** choose it under **Settings → Menu bar icon**. Left-click opens the Buds panel while your REDMI Buds are connected. Right-click or Option-click opens Bluetooth devices; a normal click also opens that panel when the Buds are disconnected. The earbuds button in the Bluetooth panel returns you to the Buds controls.
+- **Bluetooth icon appearance:** with the Bluetooth icon selected, open **Appearance…** to preview the icon for connected earbuds, disconnected earbuds, and Bluetooth off. **System** is monochrome and follows macOS; **Colorful** uses a preset and **Custom** lets you choose each symbol and color. The three sizes scale the symbol and thin ring together. Battery visibility remains a separate setting.
 - **Battery display:** under **Settings → Menu bar battery**, choose **Thin ring**, **Percentage**, or **Off**. The ring and percentage show the lower reported earbud level. Hover over the icon to see individual readings, including the case when it reports a level.
 
 ### Bluetooth devices

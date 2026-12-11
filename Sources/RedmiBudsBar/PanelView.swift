@@ -28,8 +28,14 @@ enum PanelTab: String, CaseIterable {
 }
 
 enum BudsPanelPage: Equatable {
-    case controls, settings, shortcuts
-    var back: Self { self == .shortcuts ? .settings : .controls }
+    case controls, settings, shortcuts, appearance
+
+    var back: Self {
+        switch self {
+        case .controls, .settings: .controls
+        case .shortcuts, .appearance: .settings
+        }
+    }
 }
 
 /// Reports content height independently of the window's scroll viewport.
@@ -37,10 +43,14 @@ struct PanelView: View {
     let model: BudsViewModel
     let shortcuts: GlobalShortcuts
     let deviceMenu: BluetoothDeviceMenu
+    let bluetoothAppearance: BluetoothIconAppearanceStore
+    let colorPanel: BluetoothAppearanceColorPanel
     let onContentHeightChange: (CGFloat) -> Void
     @AppStorage("selectedPanelTab") private var storedTab = PanelTab.noise.rawValue
     @ViewState private var page = BudsPanelPage.controls
     @AppStorage(Blueutil.preferenceKey) private var powerEnabled = false
+    @AppStorage(MenuBarIconStyle.defaultsKey) private var iconStyle = MenuBarIconStyle.earbuds
+    @AppStorage(MenuBarBatteryStyle.defaultsKey) private var batteryStyle = MenuBarBatteryStyle.current
     private let localizer = Localizer.shared
 
     private var availableTabs: [PanelTab] {
@@ -69,6 +79,9 @@ struct PanelView: View {
         .scrollBounceBehavior(.basedOnSize)
         .frame(width: Theme.panelWidth)
         .environment(\.locale, localizer.locale)
+        .onChange(of: iconStyle) { _, newStyle in
+            if newStyle != .bluetooth, page == .appearance { page = .settings }
+        }
     }
 
     private var content: some View {
@@ -82,8 +95,11 @@ struct PanelView: View {
                                                                supportedModes: model.noiseShortcutSupportedModes),
                     deviceShortcuts: DeviceShortcutsCard(menu: deviceMenu, shortcuts: shortcuts)
                 )
-            } else if page == .settings {
-                SettingsCard(model: model, openShortcuts: { page = .shortcuts })
+            } else if page == .appearance && iconStyle == .bluetooth {
+                BluetoothAppearanceSettings(store: bluetoothAppearance, batteryStyle: batteryStyle, colorPanel: colorPanel)
+            } else if page == .settings || page == .appearance {
+                SettingsCard(model: model, iconStyle: $iconStyle, openShortcuts: { page = .shortcuts },
+                             openAppearance: { page = .appearance })
             } else if model.connection == .connected {
                 if let error = model.commandError {
                     Text(verbatim: error).font(.caption).foregroundStyle(.secondary)
@@ -466,7 +482,9 @@ struct GesturesCard: View {
 
 struct SettingsCard: View {
     let model: BudsViewModel
+    @Binding var iconStyle: MenuBarIconStyle
     let openShortcuts: () -> Void
+    let openAppearance: () -> Void
     @AppStorage(BudsViewModel.lowBatteryDefaultsKey) private var lowBattery = true
     @ViewState private var launchAtLogin = LaunchAtLogin.isEnabled
 
@@ -485,7 +503,7 @@ struct SettingsCard: View {
                 }
             }
             AppLanguageSetting(localizer: .shared)
-            MenuBarIconSetting()
+            MenuBarIconSetting(style: $iconStyle, openAppearance: openAppearance)
             MenuBarBatterySetting()
             BluetoothPowerSetting()
             SettingToggle(title: tr("Low battery notification (below 15%)"), isOn: lowBattery) { lowBattery = $0 }

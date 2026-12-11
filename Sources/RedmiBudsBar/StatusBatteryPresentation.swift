@@ -39,49 +39,47 @@ struct StatusBatteryPresentation {
     }
 }
 
-/// Draws the battery ring and the unchanged glyph as a single menu-bar image.
 enum StatusBatteryRing {
-    static func integrating(with icon: NSImage, percent: Int, fixedArtworkCanvas: Bool) -> NSImage {
-        // The Bluetooth PNGs already contain the padding for a 24 pt ring.
-        // Give symbol fallbacks enough padding without scaling the symbol.
+    /// The earbuds icon keeps its existing geometry. Bluetooth supplies its own scaled geometry.
+    static func integrating(with icon: NSImage, percent: Int) -> NSImage {
         let side = max(24, ceil(hypot(icon.size.width, icon.size.height) + 2))
-        let size = fixedArtworkCanvas ? icon.size : NSSize(width: side, height: side)
         let template = icon.isTemplate
-        let image = NSImage(size: size, flipped: false) { rect in
+        let image = NSImage(size: NSSize(width: side, height: side), flipped: false) { rect in
             let center = NSPoint(x: rect.midX, y: rect.midY)
-            let radius = min(rect.width, rect.height) / 2 - 0.9
-            let bounds = NSRect(x: center.x - radius, y: center.y - radius,
-                                width: radius * 2, height: radius * 2)
-            let color: NSColor = template ? .black : .labelColor
-            let track = NSBezierPath(ovalIn: bounds)
-            track.lineWidth = 0.9
-            color.withAlphaComponent(0.23).setStroke()
-            track.stroke()
-
-            let amount = min(100, max(0, percent))
-            if amount > 0 {
-                let progress: NSBezierPath
-                if amount == 100 {
-                    progress = NSBezierPath(ovalIn: bounds)
-                } else {
-                    progress = NSBezierPath()
-                    progress.appendArc(withCenter: center, radius: radius, startAngle: 90,
-                                       endAngle: 90 - CGFloat(amount) * 3.6, clockwise: true)
-                    progress.lineCapStyle = .round
-                }
-                progress.lineWidth = 1.1
-                color.setStroke()
-                progress.stroke()
-            }
-
+            draw(percent: percent, center: center, diameter: side - 1.8, trackWidth: 0.9, progressWidth: 1.1,
+                 color: template ? .black : .labelColor)
             icon.draw(in: NSRect(x: center.x - icon.size.width / 2, y: center.y - icon.size.height / 2,
                                  width: icon.size.width, height: icon.size.height),
                       from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
             return true
         }
         image.isTemplate = template
-        // Redraw the neutral ring in the current appearance, keeping the Bluetooth colors intact.
         image.cacheMode = .never
         return image
+    }
+
+    static func draw(percent: Int, center: NSPoint, diameter: CGFloat, trackWidth: CGFloat,
+                     progressWidth: CGFloat, color: NSColor) {
+        let radius = diameter / 2
+        let bounds = NSRect(x: center.x - radius, y: center.y - radius, width: diameter, height: diameter)
+        let track = NSBezierPath(ovalIn: bounds)
+        track.lineWidth = trackWidth
+        color.withAlphaComponent(0.23).setStroke()
+        track.stroke()
+
+        let amount = min(100, max(0, percent))
+        guard amount > 0 else { return }
+        let progress: NSBezierPath
+        if amount == 100 {
+            progress = NSBezierPath(ovalIn: bounds)
+        } else {
+            progress = NSBezierPath()
+            progress.appendArc(withCenter: center, radius: radius, startAngle: 90,
+                               endAngle: 90 - CGFloat(amount) * 3.6, clockwise: true)
+            progress.lineCapStyle = .round
+        }
+        progress.lineWidth = progressWidth
+        color.setStroke()
+        progress.stroke()
     }
 }

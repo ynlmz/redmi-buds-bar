@@ -256,3 +256,36 @@
 "Disconnected from %@." = "Disconnected from %@.";
 "Could not connect to %@." = "Could not connect to %@.";
 "Could not disconnect %@." = "Could not disconnect %@.";
+
+/* Bluetooth status icon appearance */
+"Appearance…" = "Appearance…";
+"Bluetooth icon appearance" = "Bluetooth icon appearance";
+"Changes appear in the menu bar as you make them." = "Changes appear in the menu bar as you make them.";
+"Live preview" = "Live preview";
+"Style" = "Style";
+"Icon size" = "Icon size";
+"System" = "System";
+"Colorful" = "Colorful";
+"System size" = "System size";
+"Slightly larger" = "Slightly larger";
+"Large" = "Large";
+"Customize each state" = "Customize each state";
+"Reset appearance" = "Reset appearance";
+"Earbuds connected" = "Earbuds connected";
+"Earbuds not connected" = "Earbuds not connected";
+"Bluetooth off" = "Bluetooth off";
+"Plain" = "Plain";
+"Dotted" = "Dotted";
+"Slashed" = "Slashed";
+"Color" = "Color";
+"Green" = "Green";
+"Blue" = "Blue";
+"Purple" = "Purple";
+"Orange" = "Orange";
+"Red" = "Red";
+"Gray" = "Gray";
+"Color for %@" = "Color for %@";
+"Symbol for %@" = "Symbol for %@";
+"Custom color" = "Custom color";
+"Custom color…" = "Custom color…";
+"%@, %@" = "%@, %@";

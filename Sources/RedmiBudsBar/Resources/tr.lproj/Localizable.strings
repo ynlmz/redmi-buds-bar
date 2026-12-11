@@ -256,3 +256,36 @@
 "Disconnected from %@." = "%@ bağlantısı kesildi.";
 "Could not connect to %@." = "%@ ile bağlantı kurulamadı.";
 "Could not disconnect %@." = "%@ bağlantısı kesilemedi.";
+
+/* Bluetooth status icon appearance */
+"Appearance…" = "Görünüm…";
+"Bluetooth icon appearance" = "Bluetooth simgesi görünümü";
+"Changes appear in the menu bar as you make them." = "Değişiklikler menü çubuğuna anında yansır.";
+"Live preview" = "Canlı önizleme";
+"Style" = "Stil";
+"Icon size" = "Simge boyutu";
+"System" = "Sistem";
+"Colorful" = "Renkli";
+"System size" = "Sistem boyutu";
+"Slightly larger" = "Biraz büyük";
+"Large" = "Büyük";
+"Customize each state" = "Her durumu özelleştir";
+"Reset appearance" = "Görünümü sıfırla";
+"Earbuds connected" = "Kulaklık bağlı";
+"Earbuds not connected" = "Kulaklık bağlı değil";
+"Bluetooth off" = "Bluetooth kapalı";
+"Plain" = "Düz";
+"Dotted" = "Noktalı";
+"Slashed" = "Çizgili";
+"Color" = "Renk";
+"Green" = "Yeşil";
+"Blue" = "Mavi";
+"Purple" = "Mor";
+"Orange" = "Turuncu";
+"Red" = "Kırmızı";
+"Gray" = "Gri";
+"Color for %@" = "%@ için renk";
+"Symbol for %@" = "%@ için simge";
+"Custom color" = "Özel renk";
+"Custom color…" = "Özel renk…";
+"%@, %@" = "%@, %@";

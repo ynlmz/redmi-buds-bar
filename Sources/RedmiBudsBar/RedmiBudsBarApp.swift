@@ -23,12 +23,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let shortcutFeedback = ShortcutFeedbackPanel()
     private let bluetoothStatus = NativeBluetoothStatus()
     private let bluetoothMenu = BluetoothDeviceMenu()
-    private var lastBluetoothStatus = MenuBarBluetoothStatus.off
-    private var renderedIconName: String?
-    private var renderedRingPercent: Int?
-    private var bluetoothImages: [String: NSImage] = [:]
-    // Preserve the original Bluetooth artwork size in every battery mode.
-    private static let bluetoothArtworkSize = NSSize(width: 24, height: 24)
+    private let bluetoothAppearance = BluetoothIconAppearanceStore()
+    private let bluetoothColorPanel = BluetoothAppearanceColorPanel()
+    private var lastKnownBluetoothLook = BluetoothIconState.poweredOff
+    private enum StatusArtwork: Equatable {
+        case earbuds(ring: Int?)
+        case bluetooth(BluetoothIconLook, BluetoothIconSize, ring: Int?)
+    }
+    private var renderedArtwork: StatusArtwork?
     private var externalAnchor: NSRect?
     private var launchPanelURL: URL?
 
@@ -180,56 +182,39 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func updateStatusIcon(_ button: NSStatusBarButton, style: MenuBarIconStyle, ring: Int?) -> String {
-        let status = bluetoothStatus.snapshot.status
-        let name: String
+        let artwork: StatusArtwork
         let description: String
         if style == .bluetooth {
-            if status != .unavailable { lastBluetoothStatus = status }
-            switch lastBluetoothStatus {
-            case .off, .unavailable: name = "bluetooth_off"
-            case .on: name = "bluetooth_on"
-            case .connected: name = "bluetooth_connected"
+            let snapshot = bluetoothStatus.snapshot
+            if let known = BluetoothIconState(powerOn: snapshot.powerOn, hasConnectedBuds: snapshot.hasConnectedBuds) {
+                lastKnownBluetoothLook = known
             }
-            switch status {
+            let preference = bluetoothAppearance.value
+            artwork = .bluetooth(preference.look(for: lastKnownBluetoothLook), preference.size, ring: ring)
+            switch snapshot.status {
             case .off: description = tr("Bluetooth is off")
             case .on: description = tr("Bluetooth is on · No connected devices")
             case .connected: description = tr("Bluetooth is on · Devices connected")
             case .unavailable: description = tr("Bluetooth status unavailable")
             }
         } else {
-            name = Self.symbolName
+            artwork = .earbuds(ring: ring)
             description = "REDMI Buds"
         }
-        if renderedIconName != name || renderedRingPercent != ring {
-            let layoutChanged = renderedIconName != name || (renderedRingPercent == nil) != (ring == nil)
-            renderedIconName = name
-            renderedRingPercent = ring
-            let icon: NSImage?
-            switch style {
-            case .earbuds:
-                icon = NSImage(systemSymbolName: name, accessibilityDescription: description)
-            case .bluetooth:
-                // Use the original colored artwork at the Spoon's 24-point size.
-                if let cached = bluetoothImages[name] {
-                    icon = cached
-                } else if let url = Localizer.resourceBundle()?.url(forResource: name, withExtension: "png"),
-                          let image = NSImage(contentsOf: url) {
-                    image.size = Self.bluetoothArtworkSize
-                    image.isTemplate = false
-                    bluetoothImages[name] = image
-                    icon = image
-                } else {
-                    icon = NSImage(systemSymbolName: "bolt.horizontal.circle", accessibilityDescription: description)
-                }
-            }
-            if let icon, let ring {
-                button.image = StatusBatteryRing.integrating(with: icon, percent: ring,
-                                                                   fixedArtworkCanvas: bluetoothImages[name] != nil)
+        guard renderedArtwork != artwork else { return description }
+        renderedArtwork = artwork
+        let previousSize = button.image?.size
+        switch artwork {
+        case .earbuds(let ring):
+            if let glyph = NSImage(systemSymbolName: Self.symbolName, accessibilityDescription: description), let ring {
+                button.image = StatusBatteryRing.integrating(with: glyph, percent: ring)
             } else {
-                button.image = icon
+                button.image = NSImage(systemSymbolName: Self.symbolName, accessibilityDescription: description)
             }
-            if layoutChanged { schedulePanelResize() }
+        case .bluetooth(let look, let size, let ring):
+            button.image = BluetoothIconRenderer.makeImage(look: look, size: size, ringPercent: ring)
         }
+        if button.image?.size != previousSize { schedulePanelResize() }
         return description
     }
 
@@ -280,7 +265,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self.schedulePanelResize()
         }
         let content: AnyView = switch mode {
-        case .buds: AnyView(PanelView(model: model, shortcuts: shortcuts, deviceMenu: bluetoothMenu, onContentHeightChange: onHeight))
+        case .buds: AnyView(PanelView(model: model, shortcuts: shortcuts, deviceMenu: bluetoothMenu,
+                                      bluetoothAppearance: bluetoothAppearance, colorPanel: bluetoothColorPanel,
+                                      onContentHeightChange: onHeight))
         case .bluetooth: AnyView(BluetoothPanelView(controller: bluetoothMenu, model: model, onHeight: onHeight))
         }
         let hosting = NSHostingView(rootView: content)
@@ -339,6 +326,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func closePanel() {
         guard let panel, panel.isVisible else { return }
         shortcuts.cancelRecording()
+        bluetoothColorPanel.dismiss()
         removeMonitors()
         panel.orderOut(nil)
         if panelMode == .bluetooth { self.panel = nil }

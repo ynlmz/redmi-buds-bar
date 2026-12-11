@@ -256,3 +256,36 @@
 "Disconnected from %@." = "Desconectado de %@.";
 "Could not connect to %@." = "No se pudo conectar a %@.";
 "Could not disconnect %@." = "No se pudo desconectar %@.";
+
+/* Bluetooth status icon appearance */
+"Appearance…" = "Apariencia…";
+"Bluetooth icon appearance" = "Apariencia del icono de Bluetooth";
+"Changes appear in the menu bar as you make them." = "Los cambios se muestran al instante en la barra de menús.";
+"Live preview" = "Vista previa en directo";
+"Style" = "Estilo";
+"Icon size" = "Tamaño del icono";
+"System" = "Sistema";
+"Colorful" = "Color";
+"System size" = "Tamaño del sistema";
+"Slightly larger" = "Un poco más grande";
+"Large" = "Grande";
+"Customize each state" = "Personalizar cada estado";
+"Reset appearance" = "Restablecer apariencia";
+"Earbuds connected" = "Auriculares conectados";
+"Earbuds not connected" = "Auriculares no conectados";
+"Bluetooth off" = "Bluetooth desactivado";
+"Plain" = "Simple";
+"Dotted" = "Con punto";
+"Slashed" = "Tachado";
+"Color" = "Color";
+"Green" = "Verde";
+"Blue" = "Azul";
+"Purple" = "Morado";
+"Orange" = "Naranja";
+"Red" = "Rojo";
+"Gray" = "Gris";
+"Color for %@" = "Color para %@";
+"Symbol for %@" = "Símbolo para %@";
+"Custom color" = "Color personalizado";
+"Custom color…" = "Color personalizado…";
+"%@, %@" = "%@, %@";
