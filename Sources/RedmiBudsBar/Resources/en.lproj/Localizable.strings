@@ -101,10 +101,9 @@
 "Noise mode shortcut unavailable" = "Noise mode shortcut unavailable";
 "Noise mode change not confirmed" = "Noise mode change not confirmed";
 
-"Between" = "Between";
-"Noise mode pair" = "Noise mode pair";
-"Choose modes…" = "Choose modes…";
-"%@ and %@" = "%@ and %@";
+"Cycle order" = "Cycle order";
+"Choose available modes" = "Choose available modes";
+"Keep at least two modes selected." = "Keep at least two modes selected.";
 "Connect your earbuds to choose modes." = "Connect your earbuds to choose modes.";
 "These earbuds don't support switching between two noise modes." = "These earbuds don't support switching between two noise modes.";
 "The selected modes aren't available on these earbuds." = "The selected modes aren't available on these earbuds.";

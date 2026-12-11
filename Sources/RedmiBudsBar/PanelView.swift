@@ -91,8 +91,8 @@ struct PanelView: View {
                 ShortcutsSettings(
                     shortcuts: shortcuts, powerEnabled: powerEnabled,
                     helperAvailable: powerEnabled && Blueutil.executable() != nil,
-                    noisePairSetting: NoiseShortcutPairSetting(preferences: model.noiseShortcutPreferences,
-                                                               supportedModes: model.noiseShortcutSupportedModes),
+                    noiseCycleSetting: NoiseShortcutCycleSetting(preferences: model.noiseShortcutPreferences,
+                                                                 supportedModes: model.noiseShortcutSupportedModes),
                     deviceShortcuts: DeviceShortcutsCard(menu: deviceMenu, shortcuts: shortcuts)
                 )
             } else if page == .appearance && iconStyle == .bluetooth {

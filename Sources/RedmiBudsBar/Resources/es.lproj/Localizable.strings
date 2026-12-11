@@ -101,10 +101,9 @@
 "Noise mode shortcut unavailable" = "Atajo del modo de ruido no disponible";
 "Noise mode change not confirmed" = "No se confirmó el cambio del modo de ruido";
 
-"Between" = "Alternar entre";
-"Noise mode pair" = "Par de modos de control de ruido";
-"Choose modes…" = "Elegir modos…";
-"%@ and %@" = "%@ y %@";
+"Cycle order" = "Orden de cambio";
+"Choose available modes" = "Elige modos compatibles";
+"Keep at least two modes selected." = "Mantén seleccionados al menos dos modos.";
 "Connect your earbuds to choose modes." = "Conecta los auriculares para elegir los modos.";
 "These earbuds don't support switching between two noise modes." = "Estos auriculares no admiten alternar entre dos modos de ruido.";
 "The selected modes aren't available on these earbuds." = "Los modos elegidos no están disponibles en estos auriculares.";

@@ -27,7 +27,7 @@ struct ShortcutsSettings: View {
     let shortcuts: GlobalShortcuts
     let powerEnabled: Bool
     let helperAvailable: Bool
-    let noisePairSetting: NoiseShortcutPairSetting
+    let noiseCycleSetting: NoiseShortcutCycleSetting
     var deviceShortcuts: DeviceShortcutsCard? = nil
 
     var body: some View {
@@ -52,7 +52,7 @@ struct ShortcutsSettings: View {
             }
             Card(title: tr("Noise control")) {
                 editor(.noiseMode)
-                noisePairSetting.disabled(shortcuts.recording != nil)
+                noiseCycleSetting.disabled(shortcuts.recording != nil)
             }
             if let deviceShortcuts { deviceShortcuts }
             if !shortcuts.isReady { note(tr("Global shortcuts are unavailable."), icon: "exclamationmark.circle") }

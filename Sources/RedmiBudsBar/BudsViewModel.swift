@@ -416,12 +416,12 @@ final class BudsViewModel {
         guard connection == .connected else { shortcutFeedback?(tr("Earbuds disconnected")); return }
         guard noiseModeChange.pending == nil else { return }
         let modes = budsModel.ambientSoundModes
-        let pair = noiseShortcutPreferences.pair
-        guard pair.isSupported(by: modes) else {
+        let cycle = noiseShortcutPreferences.cycle
+        guard cycle.activeModes(supported: modes).count >= 2 else {
             shortcutFeedback?(tr("The selected modes aren't available on these earbuds."))
             return
         }
-        guard let target = NoiseModeChange.shortcutTarget(current: state.noiseMode, supported: modes, between: pair) else {
+        guard let target = cycle.nextMode(after: state.noiseMode, supported: modes) else {
             shortcutFeedback?(tr("Noise mode shortcut unavailable"))
             return
         }
@@ -452,6 +452,7 @@ final class BudsViewModel {
         commandError = nil
         noiseModeTimeout?.cancel()
         noiseModeChange = .idle
+        if state.noiseMode != nil { state.noiseMode = nil }
         if shortcutChangePending {
             shortcutChangePending = false
             shortcutFeedback?(tr("Earbuds disconnected"))

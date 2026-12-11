@@ -50,7 +50,7 @@ func combinedShortcutsFitTheRealPanelWidthWithDeviceDetailsExpanded() throws {
                     HeaderView(model: model, page: .constant(.shortcuts))
                     ShortcutsSettings(
                         shortcuts: fixture.shortcuts, powerEnabled: true, helperAvailable: true,
-                        noisePairSetting: NoiseShortcutPairSetting(preferences: preferences,
+                        noiseCycleSetting: NoiseShortcutCycleSetting(preferences: preferences,
                                                                    supportedModes: model.noiseShortcutSupportedModes),
                         deviceShortcuts: DeviceShortcutsCard(menu: menu, shortcuts: fixture.shortcuts, initiallyExpanded: expanded)
                     )

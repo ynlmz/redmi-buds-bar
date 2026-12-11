@@ -12,8 +12,7 @@ public enum NoiseModeChange: Equatable, Sendable {
     /// Use device-reported state, never a guess. A supported third mode enters at the first mode.
     public static func shortcutTarget(current: AmbientSoundMode?, supported: [AmbientSoundMode],
                                       between pair: NoiseShortcutPair = .default) -> AmbientSoundMode? {
-        guard let current, supported.contains(current), pair.isSupported(by: supported) else { return nil }
-        return current == pair.first ? pair.second : pair.first
+        NoiseShortcutCycle(legacyPair: pair).nextMode(after: current, supported: supported)
     }
 
     public mutating func begin(_ mode: AmbientSoundMode, current: AmbientSoundMode?) -> Bool {

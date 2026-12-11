@@ -17,7 +17,7 @@ import Testing
         "Turning Bluetooth off disconnects all Bluetooth devices.", "Bluetooth power shortcuts unavailable",
         "Already used for “%@”.", "Record…", "Set shortcut for %@", "Clear shortcut for %@",
         "Choose another combination to keep this standard shortcut available.",
-        "Between", "Noise mode pair", "Choose modes…", "%@ and %@", "Connect your earbuds to choose modes.",
+        "Cycle order", "Choose available modes", "Keep at least two modes selected.", "Connect your earbuds to choose modes.",
         "These earbuds don't support switching between two noise modes.",
         "The selected modes aren't available on these earbuds.",
         "Device connections", "Connect to device", "Disconnect device", "Audio device for %@",
@@ -48,20 +48,32 @@ import Testing
             defer { fixture.cleanup() }
             let n = fixture.event("n", code: 45, flags: [.control, .option, .command])
             fixture.record(.noiseMode, n)
-            let preferences = NoiseShortcutPreferences(defaults: fixture.defaults)
-            for configuration in ["active", "paused", "custom-pair", "incompatible-pair", "unavailable", "offline", "editing"] {
-                if configuration == "custom-pair" { preferences.select(.transparencyOff, supportedModes: AmbientSoundMode.allCases) }
+            var collapsedPairHeight = 0
+            var collapsedThreeHeight = 0
+            for configuration in ["active", "paused", "alternate-pair", "all-three", "incompatible",
+                                  "unsupported", "offline", "editing", "expanded-pair", "expanded-three"] {
+                fixture.defaults.removeObject(forKey: NoiseShortcutPreferences.defaultsKey)
+                fixture.defaults.removeObject(forKey: NoiseShortcutPreferences.legacyDefaultsKey)
+                if configuration == "alternate-pair" || configuration == "incompatible" {
+                    fixture.defaults.set("transparency-off", forKey: NoiseShortcutPreferences.legacyDefaultsKey)
+                }
+                let preferences = NoiseShortcutPreferences(defaults: fixture.defaults)
+                if configuration == "all-three" || configuration == "expanded-three" {
+                    preferences.setMode(.off, selected: true, supportedModes: AmbientSoundMode.allCases)
+                }
                 if configuration == "editing" { fixture.shortcuts.beginRecording(.bluetoothToggle) }
+                else { fixture.shortcuts.cancelRecording() }
                 let modes: [AmbientSoundMode]?
                 switch configuration {
                 case "offline": modes = nil
-                case "unavailable": modes = []
-                case "incompatible-pair": modes = [.noiseCancelling, .transparency]
+                case "unsupported": modes = []
+                case "incompatible": modes = [.noiseCancelling, .transparency]
                 default: modes = AmbientSoundMode.allCases
                 }
-                let noisePair = NoiseShortcutPairSetting(preferences: preferences, supportedModes: modes)
+                let cycle = NoiseShortcutCycleSetting(preferences: preferences, supportedModes: modes,
+                    initiallyExpanded: configuration.hasPrefix("expanded"))
                 let body = ShortcutsSettings(shortcuts: fixture.shortcuts, powerEnabled: configuration != "paused",
-                                             helperAvailable: true, noisePairSetting: noisePair)
+                                             helperAvailable: true, noiseCycleSetting: cycle)
                     .padding(14).frame(width: Theme.panelWidth).fixedSize(horizontal: false, vertical: true)
                     .background(scheme == .dark ? Color(white: 0.14) : Color(white: 0.97))
                     .environment(\.colorScheme, scheme)
@@ -69,7 +81,14 @@ import Testing
                 let renderer = ImageRenderer(content: body)
                 let image = try #require(renderer.cgImage)
                 #expect(image.width == Int(Theme.panelWidth))
-                #expect((210..<530).contains(image.height))
+                #expect((210..<565).contains(image.height))
+                switch configuration {
+                case "active": collapsedPairHeight = image.height
+                case "all-three": collapsedThreeHeight = image.height
+                case "expanded-pair": #expect((70..<119).contains(image.height - collapsedPairHeight))
+                case "expanded-three": #expect((70..<119).contains(image.height - collapsedThreeHeight))
+                default: break
+                }
                 if let output {
                     let data = try #require(NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]))
                     let mode = scheme == .dark ? "dark" : "light"
