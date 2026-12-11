@@ -9,10 +9,11 @@ public enum NoiseModeChange: Equatable, Sendable {
         return nil
     }
 
-    /// Global toggle omits Off and waits for an initial device report before acting.
-    public static func shortcutTarget(current: AmbientSoundMode?, supported: [AmbientSoundMode]) -> AmbientSoundMode? {
-        guard let current, supported.contains(.noiseCancelling), supported.contains(.transparency) else { return nil }
-        return current == .noiseCancelling ? .transparency : .noiseCancelling
+    /// Use device-reported state, never a guess. A supported third mode enters at the first mode.
+    public static func shortcutTarget(current: AmbientSoundMode?, supported: [AmbientSoundMode],
+                                      between pair: NoiseShortcutPair = .default) -> AmbientSoundMode? {
+        guard let current, supported.contains(current), pair.isSupported(by: supported) else { return nil }
+        return current == pair.first ? pair.second : pair.first
     }
 
     public mutating func begin(_ mode: AmbientSoundMode, current: AmbientSoundMode?) -> Bool {

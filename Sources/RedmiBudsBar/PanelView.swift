@@ -74,8 +74,12 @@ struct PanelView: View {
         VStack(spacing: 12) {
             HeaderView(model: model, page: $page)
             if page == .shortcuts {
-                ShortcutsSettings(shortcuts: shortcuts, powerEnabled: powerEnabled,
-                                  helperAvailable: powerEnabled && Blueutil.executable() != nil)
+                ShortcutsSettings(
+                    shortcuts: shortcuts, powerEnabled: powerEnabled,
+                    helperAvailable: powerEnabled && Blueutil.executable() != nil,
+                    noisePairSetting: NoiseShortcutPairSetting(preferences: model.noiseShortcutPreferences,
+                                                               supportedModes: model.noiseShortcutSupportedModes)
+                )
             } else if page == .settings {
                 SettingsCard(model: model, openShortcuts: { page = .shortcuts })
             } else if model.connection == .connected {

@@ -27,6 +27,7 @@ struct ShortcutsSettings: View {
     let shortcuts: GlobalShortcuts
     let powerEnabled: Bool
     let helperAvailable: Bool
+    let noisePairSetting: NoiseShortcutPairSetting
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -50,9 +51,7 @@ struct ShortcutsSettings: View {
             }
             Card(title: tr("Noise control")) {
                 editor(.noiseMode)
-                Text(tr("Switch between Noise Cancelling and Transparency."))
-                    .font(.caption).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                noisePairSetting.disabled(shortcuts.recording != nil)
             }
             if !shortcuts.isReady { note(tr("Global shortcuts are unavailable."), icon: "exclamationmark.circle") }
         }

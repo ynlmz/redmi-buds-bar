@@ -1,4 +1,5 @@
 import AppKit
+import BudsProtocol
 import SwiftUI
 import Testing
 @testable import RedmiBudsBar
@@ -16,6 +17,9 @@ import Testing
         "Turning Bluetooth off disconnects all Bluetooth devices.", "Bluetooth power shortcuts unavailable",
         "Already used for “%@”.", "Record…", "Set shortcut for %@", "Clear shortcut for %@",
         "Choose another combination to keep this standard shortcut available.",
+        "Between", "Noise mode pair", "Choose modes…", "%@ and %@", "Connect your earbuds to choose modes.",
+        "These earbuds don't support switching between two noise modes.",
+        "The selected modes aren't available on these earbuds.",
         "Use keyboard shortcuts to control Bluetooth, or choose the Bluetooth menu bar icon and right-click it to open its panel."
     ]
     let resources = try #require(Localizer.resourceBundle())
@@ -42,9 +46,20 @@ import Testing
             defer { fixture.cleanup() }
             let n = fixture.event("n", code: 45, flags: [.control, .option, .command])
             fixture.record(.noiseMode, n)
-            for configuration in ["active", "paused", "editing"] {
+            let preferences = NoiseShortcutPreferences(defaults: fixture.defaults)
+            for configuration in ["active", "paused", "custom-pair", "incompatible-pair", "unavailable", "offline", "editing"] {
+                if configuration == "custom-pair" { preferences.select(.transparencyOff, supportedModes: AmbientSoundMode.allCases) }
                 if configuration == "editing" { fixture.shortcuts.beginRecording(.bluetoothToggle) }
-                let body = ShortcutsSettings(shortcuts: fixture.shortcuts, powerEnabled: configuration != "paused", helperAvailable: true)
+                let modes: [AmbientSoundMode]?
+                switch configuration {
+                case "offline": modes = nil
+                case "unavailable": modes = []
+                case "incompatible-pair": modes = [.noiseCancelling, .transparency]
+                default: modes = AmbientSoundMode.allCases
+                }
+                let noisePair = NoiseShortcutPairSetting(preferences: preferences, supportedModes: modes)
+                let body = ShortcutsSettings(shortcuts: fixture.shortcuts, powerEnabled: configuration != "paused",
+                                             helperAvailable: true, noisePairSetting: noisePair)
                     .padding(14).frame(width: Theme.panelWidth).fixedSize(horizontal: false, vertical: true)
                     .background(scheme == .dark ? Color(white: 0.14) : Color(white: 0.97))
                     .environment(\.colorScheme, scheme)

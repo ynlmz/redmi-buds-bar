@@ -101,7 +101,13 @@
 "Noise mode shortcut unavailable" = "Noise mode shortcut unavailable";
 "Noise mode change not confirmed" = "Noise mode change not confirmed";
 
-"Switch between Noise Cancelling and Transparency." = "Switch between Noise Cancelling and Transparency.";
+"Between" = "Between";
+"Noise mode pair" = "Noise mode pair";
+"Choose modes…" = "Choose modes…";
+"%@ and %@" = "%@ and %@";
+"Connect your earbuds to choose modes." = "Connect your earbuds to choose modes.";
+"These earbuds don't support switching between two noise modes." = "These earbuds don't support switching between two noise modes.";
+"The selected modes aren't available on these earbuds." = "The selected modes aren't available on these earbuds.";
 "Not set" = "Not set";
 "Cancel" = "Cancel";
 "Change…" = "Change…";

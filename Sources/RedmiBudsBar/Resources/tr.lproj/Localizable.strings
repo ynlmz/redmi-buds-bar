@@ -101,7 +101,13 @@
 "Noise mode shortcut unavailable" = "Gürültü modu kısayolu kullanılamıyor";
 "Noise mode change not confirmed" = "Gürültü modu değişikliği doğrulanamadı";
 
-"Switch between Noise Cancelling and Transparency." = "Gürültü engelleme ve şeffaflık arasında geçiş yap.";
+"Between" = "Geçiş modları";
+"Noise mode pair" = "Gürültü kontrolü mod çifti";
+"Choose modes…" = "Modları seç…";
+"%@ and %@" = "%@ ve %@";
+"Connect your earbuds to choose modes." = "Modları seçmek için kulaklığını bağla.";
+"These earbuds don't support switching between two noise modes." = "Bu kulaklık iki gürültü modu arasında geçişi desteklemiyor.";
+"The selected modes aren't available on these earbuds." = "Seçili modlar bu kulaklıkta kullanılamıyor.";
 "Not set" = "Atanmadı";
 "Cancel" = "Vazgeç";
 "Change…" = "Değiştir…";

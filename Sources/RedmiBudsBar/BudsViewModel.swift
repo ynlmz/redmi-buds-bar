@@ -31,6 +31,7 @@ final class BudsViewModel {
     /// Earbud currently playing the locating sound, if any.
     private(set) var findingTarget: FindTarget?
     private(set) var noiseModeChange = NoiseModeChange.idle
+    let noiseShortcutPreferences: NoiseShortcutPreferences
     private var shortcutChangePending = false
     var shortcutFeedback: ((String) -> Void)?
     private(set) var equalizerChangeFailed = false
@@ -62,6 +63,15 @@ final class BudsViewModel {
     /// Capabilities of the model resolved from the device name (the name reported by the earbuds wins).
     var budsModel: BudsModel { BudsModel.resolve(name: state.name ?? deviceName) }
 
+    var noiseShortcutSupportedModes: [AmbientSoundMode]? {
+        if connection == .connected { return budsModel.ambientSoundModes }
+        // A known paired model remains configurable offline. Do not assume a
+        // generic placeholder is an actual device when not connected.
+        guard let candidate = pairedDevices.first(where: { $0.id == selectedDeviceID }) else { return nil }
+        let model = BudsModel.resolve(name: candidate.name)
+        return model.id == .generic ? nil : model.ambientSoundModes
+    }
+
     private let transport: RFCOMMTransport
     private let writeFrame: ([UInt8]) -> Bool
     private var session = BudsSession()
@@ -77,7 +87,8 @@ final class BudsViewModel {
     private var lowBatteryMonitor = LowBatteryMonitor(threshold: 15)
 
     init(transport: RFCOMMTransport = RFCOMMTransport(), monitorConnections: Bool = true,
-         writeFrame: (([UInt8]) -> Bool)? = nil) {
+         noiseShortcutPreferences: NoiseShortcutPreferences? = nil, writeFrame: (([UInt8]) -> Bool)? = nil) {
+        self.noiseShortcutPreferences = noiseShortcutPreferences ?? NoiseShortcutPreferences()
         self.coordinator = ConnectionCoordinator(schedule: ConnectionCoordinator.systemSchedule)
         self.transport = transport
         self.writeFrame = writeFrame ?? transport.write
@@ -404,8 +415,13 @@ final class BudsViewModel {
     func toggleNoiseModeFromShortcut() {
         guard connection == .connected else { shortcutFeedback?(tr("Earbuds disconnected")); return }
         guard noiseModeChange.pending == nil else { return }
-        guard let target = NoiseModeChange.shortcutTarget(current: state.noiseMode,
-                                                          supported: budsModel.ambientSoundModes) else {
+        let modes = budsModel.ambientSoundModes
+        let pair = noiseShortcutPreferences.pair
+        guard pair.isSupported(by: modes) else {
+            shortcutFeedback?(tr("The selected modes aren't available on these earbuds."))
+            return
+        }
+        guard let target = NoiseModeChange.shortcutTarget(current: state.noiseMode, supported: modes, between: pair) else {
             shortcutFeedback?(tr("Noise mode shortcut unavailable"))
             return
         }
