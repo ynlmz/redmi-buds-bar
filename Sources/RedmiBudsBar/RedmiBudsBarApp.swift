@@ -14,23 +14,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var model: BudsViewModel!
     private var statusItem: NSStatusItem!
     private var panel: PopupPanel?
-    private var panelContentHeight: CGFloat = 200
+    private enum PanelMode { case buds, bluetooth }
+    private var panelMode: PanelMode = .buds
+    private var panelSizing = PanelSizing()
     private var clickMonitor: Any?
     private var keyMonitor: Any?
     private let noiseShortcut = NoiseModeShortcut()
     private let shortcutFeedback = ShortcutFeedbackPanel()
-    private var appliedStatusIconVisibility: Bool?
     private let bluetoothStatus = NativeBluetoothStatus()
+    private let bluetoothMenu = BluetoothDeviceMenu()
     private var lastBluetoothStatus = MenuBarBluetoothStatus.off
     private var renderedIconName: String?
     private var renderedRingPercent: Int?
     private var bluetoothImages: [String: NSImage] = [:]
-    // Preserve the original Hammerspoon Bluetooth artwork size in every battery mode.
+    // Preserve the original Bluetooth artwork size in every battery mode.
     private static let bluetoothArtworkSize = NSSize(width: 24, height: 24)
-    private var resizeScheduled = false
     private var externalAnchor: NSRect?
     private var launchPanelURL: URL?
-    static let showStatusIconKey = "showRedmiBudsBarIcon"
 
     private static let gap: CGFloat = 4
     private static let screenMargin: CGFloat = 8
@@ -50,13 +50,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         noiseShortcut.onPress = { [weak self] in self?.model.toggleNoiseModeFromShortcut() }
         noiseShortcut.start()
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        // The menu bar is the app’s primary entry point; never read the old hide-icon preference.
+        statusItem.isVisible = true
         if let button = statusItem.button {
             button.imagePosition = .imageLeading
             button.target = self
             button.action = #selector(statusItemClicked)
-            button.sendAction(on: .leftMouseUp)
+            button.sendAction(on: [.leftMouseUp, .rightMouseUp])
         }
-        bluetoothStatus.didChange = { [weak self] in self?.updateStatusItem() }
+        bluetoothMenu.power = { [weak self] in self?.bluetoothStatus.snapshot.powerOn }
+        bluetoothMenu.readPowerOnce = { [weak self] in self?.bluetoothStatus.confirmManualPowerOnce() }
+        bluetoothMenu.refresh = { [weak self] in self?.bluetoothStatus.refresh() }
+        bluetoothMenu.beforeDisconnect = { [weak self] id in self?.model.pauseAutomaticReconnect(id: id) }
+        bluetoothMenu.allowConnection = { [weak self] id in self?.model.resumeAutomaticReconnect(id: id) }
+        bluetoothMenu.openBuds = { [weak self] in
+            DispatchQueue.main.async { self?.openPanel() }
+        }
+        bluetoothStatus.didChange = { [weak self] in
+            guard let self else { return }
+            self.updateStatusItem()
+            self.bluetoothMenu.updatePower()
+            if self.panelMode == .bluetooth, self.panel?.isVisible == true { self.bluetoothMenu.update() }
+        }
         updateStatusItem()
         observeModel()
         NotificationCenter.default.addObserver(
@@ -94,7 +109,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
-        if panel?.isVisible != true { openPanel() }
+        if panel?.isVisible != true || panelMode != .buds { openPanel() }
         return false
     }
 
@@ -135,17 +150,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func updateStatusItem() {
-        let showIcon = UserDefaults.standard.object(forKey: Self.showStatusIconKey) as? Bool ?? true
-        if appliedStatusIconVisibility != showIcon {
-            appliedStatusIconVisibility = showIcon
-            if statusItem.isVisible != showIcon {
-                statusItem.isVisible = showIcon
-                schedulePanelResize()
-            }
-        }
         guard let button = statusItem?.button else { return }
         let style = MenuBarIconStyle.current
-        if showIcon && style == .bluetooth { bluetoothStatus.start() }
+        if style == .bluetooth { bluetoothStatus.start() }
         else { bluetoothStatus.stop() }
         let battery = StatusBatteryPresentation(battery: model.state.battery, isConnected: model.connection == .connected,
                                                style: MenuBarBatteryStyle.current, locale: Localizer.shared.locale)
@@ -218,6 +225,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func statusItemClicked(_ button: NSStatusBarButton) {
         guard MenuBarIconStyle.current == .bluetooth else { togglePanel(); return }
+        if NSApp.currentEvent?.type == .rightMouseUp {
+            bluetoothStatus.refresh()
+            togglePanel(.bluetooth)
+            return
+        }
         let optionHeld = NSEvent.modifierFlags.contains(.option) ||
             (NSApp.currentEvent?.modifierFlags.contains(.option) ?? false)
         bluetoothStatus.refresh()
@@ -225,44 +237,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if snapshot.status.opensBudsPanel(optionHeld: optionHeld, hasConnectedBuds: snapshot.hasConnectedBuds) {
             togglePanel()
         } else {
-            closePanel()
-            showBluetoothDeviceMenu(from: button)
+            togglePanel(.bluetooth)
         }
-    }
-
-    private func showBluetoothDeviceMenu(from button: NSStatusBarButton) {
-        let menu = NSMenu()
-        menu.autoenablesItems = false
-        let snapshot = bluetoothStatus.snapshot
-        let names = snapshot.devices.map { $0.name ?? tr("Unknown device") }
-        let unavailable = snapshot.status == .unavailable ? tr("Bluetooth status unavailable") : tr("No connected devices")
-        for title in names.isEmpty ? [unavailable] : names {
-            let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
-            item.isEnabled = false
-            menu.addItem(item)
-        }
-        menu.addItem(.separator())
-        let refresh = NSMenuItem(title: tr("Refresh"), action: #selector(refreshBluetoothMenu), keyEquivalent: "")
-        refresh.target = self
-        menu.addItem(refresh)
-        // Keep the app and Settings reachable even when the buds aren't connected.
-        let open = NSMenuItem(title: tr("Open RedmiBudsBar"), action: #selector(openPanelFromBluetoothMenu), keyEquivalent: "")
-        open.target = self
-        menu.addItem(open)
-        let y = button.isFlipped ? button.bounds.maxY + 2 : button.bounds.minY - 2
-        menu.popUp(positioning: nil, at: NSPoint(x: button.bounds.minX, y: y), in: button)
-    }
-
-    @objc private func refreshBluetoothMenu() { bluetoothStatus.refresh() }
-    @objc private func openPanelFromBluetoothMenu() {
-        // Let AppKit finish dismissing the tracking menu before making the panel key.
-        DispatchQueue.main.async { [weak self] in self?.openPanel() }
     }
 
     // MARK: Panel
 
-    private func togglePanel() {
-        if panel?.isVisible == true { closePanel() } else { openPanel() }
+    private func togglePanel(_ mode: PanelMode = .buds) {
+        if panelMode == mode, panel?.isVisible == true { closePanel() }
+        else { openPanel(mode) }
     }
 
     private var statusButtonAnchor: (frame: NSRect, screen: NSScreen?)? {
@@ -273,18 +256,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var panelAnchor: (frame: NSRect, screen: NSScreen?)? {
         if let frame = externalAnchor, let screen = screen(containing: frame) { return (frame, screen) }
         if let anchor = statusButtonAnchor { return anchor }
-        // Finder can still reopen Settings when the app's own icon is hidden.
+        // Keep Finder reopen usable while the status item window is unavailable.
         guard let screen = NSScreen.main else { return nil }
         let frame = screen.visibleFrame
         return (NSRect(x: frame.midX, y: frame.maxY, width: 0, height: 0), screen)
     }
 
     private func makePanel() -> PopupPanel {
-        let hosting = NSHostingView(rootView: PanelView(model: model, noiseShortcut: noiseShortcut) { [weak self] height in
-            guard let self, self.panelContentHeight != height else { return }
-            self.panelContentHeight = height
+        let mode = panelMode
+        let host = panelSizing.replaceHost(initialHeight: mode == .bluetooth ? 330 : 200)
+        let onHeight: (CGFloat) -> Void = { [weak self] height in
+            guard let self, self.panelSizing.measure(height, from: host) else { return }
             self.schedulePanelResize()
-        })
+        }
+        let content: AnyView = switch mode {
+        case .buds: AnyView(PanelView(model: model, noiseShortcut: noiseShortcut, onContentHeightChange: onHeight))
+        case .bluetooth: AnyView(BluetoothPanelView(controller: bluetoothMenu, model: model, onHeight: onHeight))
+        }
+        let hosting = NSHostingView(rootView: content)
         hosting.sizingOptions = []
         hosting.autoresizingMask = [.width, .height]
 
@@ -312,13 +301,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return panel
     }
 
-    private func openPanel() {
+    private func openPanel(_ mode: PanelMode = .buds) {
         guard panelAnchor != nil else { return }
+        if mode != panelMode {
+            let anchor = mode == .buds ? externalAnchor : nil
+            closePanel()
+            externalAnchor = anchor
+            panel = nil
+            panelMode = mode
+        }
+        if mode == .bluetooth { bluetoothMenu.update() }
         let panel = self.panel ?? makePanel()
         self.panel = panel
         syncPanelSize()
         panel.orderFrontRegardless()
         panel.makeKey()
+        if mode == .bluetooth {
+            // The first layout can happen while the new window is still hidden.
+            // Reconcile its latest sample after ordering it on screen.
+            schedulePanelResize()
+        }
         // No window-frame animation: the panel remains anchored even if state updates on open.
         installMonitors()
     }
@@ -328,16 +330,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         noiseShortcut.cancelRecording()
         removeMonitors()
         panel.orderOut(nil)
+        if panelMode == .bluetooth { self.panel = nil }
         externalAnchor = nil
     }
 
     private func schedulePanelResize() {
-        guard !resizeScheduled, panel?.isVisible == true else { return }
-        resizeScheduled = true
+        guard let host = panelSizing.queueResize() else { return }
         DispatchQueue.main.async { [weak self] in
-            guard let self else { return }
-            self.resizeScheduled = false
-            if self.panel?.isVisible == true { self.syncPanelSize() }
+            guard let self, self.panelSizing.beginResize(for: host), self.panel?.isVisible == true else { return }
+            self.syncPanelSize()
         }
     }
 
@@ -353,7 +354,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let width = Theme.panelWidth
         let top = min(buttonRect.minY - Self.gap, visible.maxY - Self.screenMargin)
         let maxHeight = max(1, top - visible.minY - Self.screenMargin)
-        let height = min(max(panelContentHeight, 80), maxHeight)
+        let height = panelSizing.height(clampedTo: maxHeight)
         var x = buttonRect.midX - width / 2
         x = min(max(x, visible.minX + Self.screenMargin), visible.maxX - width - Self.screenMargin)
 
@@ -374,9 +375,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     ?? event.locationInWindow
                 // The status button handles its own click on mouse-up. Closing on
                 // the same click's mouse-down would immediately reopen the panel.
-                if event.type == .leftMouseDown,
-                   (self.statusButtonAnchor?.frame.contains(point) == true
-                    || (!event.modifierFlags.contains(.option) && self.externalAnchor?.contains(point) == true)) {
+                if self.statusButtonAnchor?.frame.contains(point) == true
+                    || (event.type == .leftMouseDown && !event.modifierFlags.contains(.option)
+                        && self.externalAnchor?.contains(point) == true) {
                     return
                 }
                 self.closePanel()

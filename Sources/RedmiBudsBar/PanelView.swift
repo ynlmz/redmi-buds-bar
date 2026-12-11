@@ -452,7 +452,7 @@ struct GesturesCard: View {
 struct SettingsCard: View {
     let model: BudsViewModel
     let noiseShortcut: NoiseModeShortcut
-    @AppStorage(AppDelegate.showStatusIconKey) private var showStatusIcon = true
+    @AppStorage(MenuBarIconStyle.defaultsKey) private var iconStyle = MenuBarIconStyle.earbuds
     @AppStorage(BudsViewModel.lowBatteryDefaultsKey) private var lowBattery = true
     @ViewState private var launchAtLogin = LaunchAtLogin.isEnabled
 
@@ -471,10 +471,10 @@ struct SettingsCard: View {
                 }
             }
             AppLanguageSetting(localizer: .shared)
-            SettingToggle(title: tr("Show app icon in menu bar"), isOn: showStatusIcon) { showStatusIcon = $0 }
-            if showStatusIcon {
-                MenuBarIconSetting()
-                MenuBarBatterySetting()
+            MenuBarIconSetting()
+            MenuBarBatterySetting()
+            if iconStyle == .bluetooth {
+                BluetoothPowerSetting()
             }
             SettingToggle(title: tr("Low battery notification (below 15%)"), isOn: lowBattery) { lowBattery = $0 }
             SettingToggle(title: tr("Launch at login"), isOn: launchAtLogin) { newValue in

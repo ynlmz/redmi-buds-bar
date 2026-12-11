@@ -66,6 +66,7 @@ final class BudsViewModel {
     private let writeFrame: ([UInt8]) -> Bool
     private var session = BudsSession()
     private var controlModel: BudsModel.Identifier = .generic
+    private var reconnectSuppressed: Set<String> = []
     private let coordinator: ConnectionCoordinator
     private var reconnectWakeObserver: Any?
     private var noiseModeTimeout: Task<Void, Never>?
@@ -104,6 +105,7 @@ final class BudsViewModel {
     /// Manual "Reconnect": drops the current channel (if any) and tries again regardless of ACL state.
     func reconnect() {
         Log.app.info("Manual reconnect requested")
+        if let selectedDeviceID { resumeAutomaticReconnect(id: selectedDeviceID) }
         coordinator.reset()
         coordinator.endHandshake()
         transport.disconnect()
@@ -115,6 +117,7 @@ final class BudsViewModel {
     /// Switches to another paired device (Settings picker).
     func selectDevice(_ id: String) {
         guard id != selectedDeviceID else { return }
+        resumeAutomaticReconnect(id: id)
         UserDefaults.standard.set(id, forKey: Self.selectedDeviceKey)
         coordinator.reset()
         coordinator.endHandshake()
@@ -125,6 +128,21 @@ final class BudsViewModel {
         findingTarget = nil
         connection = .disconnected
         attemptConnection(force: true)
+    }
+
+    func pauseAutomaticReconnect(id: String) {
+        reconnectSuppressed.insert(id)
+        guard id == selectedDeviceID else { return }
+        // Cancel service discovery before closing the classic link. SDP can itself open a link.
+        coordinator.endHandshake()
+        transport.disconnect()
+        resetControlChanges()
+        connection = .disconnected
+        findingTarget = nil
+    }
+
+    func resumeAutomaticReconnect(id: String) {
+        reconnectSuppressed.remove(id)
     }
 
     func stopBackgroundReconnects() {
@@ -165,7 +183,7 @@ final class BudsViewModel {
         selectedDeviceID = choice.id
         deviceName = device.name ?? deviceName
         observeDisconnect(of: device, id: choice.id)
-        guard force || device.isConnected() else {
+        guard !reconnectSuppressed.contains(choice.id), force || device.isConnected() else {
             connection = .disconnected
             return
         }

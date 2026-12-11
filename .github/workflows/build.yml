@@ -19,6 +19,9 @@ jobs:
         with:
           persist-credentials: false
       - name: Run Swift tests
+        env:
+          # The hosted Intel runner aborts in Metal during SwiftUI bitmap rendering.
+          REDMI_BUDS_BAR_SKIP_RENDER_TESTS: "1"
         run: swift test
       - name: Build and verify the universal app
         run: |
