@@ -58,13 +58,48 @@ final class BluetoothDeviceMenu {
     let requests = BluetoothMenuRequests()
     let powerControl = BluetoothPowerControl()
     var readPowerOnce: (() -> Bool?)?
-    var helperAvailable: Bool { Blueutil.executable() != nil }
+    private let powerOptIn: () -> Bool
+    private let hasPowerHelper: () -> Bool
+    private let runPower: (Bool) async -> Bool
+    var helperAvailable: Bool { hasPowerHelper() }
+    var powerShortcutsAvailable: Bool { powerOptIn() && helperAvailable }
 
-    func changePower(_ on: Bool) {
-        powerControl.request(on, current: powered,
-            permitted: UserDefaults.standard.bool(forKey: Blueutil.preferenceKey) && helperAvailable && requests.pending == nil,
-            run: Blueutil.setPower, readOnce: { [weak self] in self?.readPowerOnce?() })
+    init(powerOptIn: @escaping () -> Bool = { UserDefaults.standard.bool(forKey: Blueutil.preferenceKey) },
+         hasPowerHelper: @escaping () -> Bool = { Blueutil.executable() != nil },
+         runPower: @escaping (Bool) async -> Bool = Blueutil.setPower) {
+        self.powerOptIn = powerOptIn
+        self.hasPowerHelper = hasPowerHelper
+        self.runPower = runPower
     }
+
+    private func requestPower(_ on: Bool, current: Bool?, completion: ((BluetoothPowerControl.Failure?) -> Void)? = nil) {
+        powerControl.request(on, current: current,
+            permitted: powerShortcutsAvailable && requests.pending == nil,
+            run: runPower, readOnce: { [weak self] in self?.readPowerOnce?() }, completion: completion)
+    }
+
+    func changePower(_ on: Bool) { requestPower(on, current: powered) }
+
+    func performPowerShortcut(_ action: ShortcutAction, feedback: @escaping (String) -> Void) {
+        guard action.isPowerAction else { return }
+        guard powerShortcutsAvailable else { feedback(tr("Bluetooth power shortcuts unavailable")); return }
+        guard requests.pending == nil, powerControl.target == nil else { return }
+        // A shortcut works with either icon style. Read once on a deliberate press,
+        // not on a timer: the menu-bar power observer may be stopped in earbuds mode.
+        guard let current = readPowerOnce?(), let desired = action.desiredPower(current: current) else {
+            feedback(tr("Bluetooth status unavailable")); return
+        }
+        let confirmed = desired ? tr("Bluetooth is on") : tr("Bluetooth is off")
+        guard current != desired else { feedback(confirmed); return }
+        requestPower(desired, current: current) { failure in
+            switch failure {
+            case nil: feedback(confirmed)
+            case .helper: feedback(tr("Bluetooth power command failed. Use Bluetooth Settings."))
+            case .notConfirmed: feedback(tr("The Mac did not confirm the change. Check Bluetooth Settings."))
+            }
+        }
+    }
+
     private var receiver: ConnectionReceiver?
     var beforeDisconnect: ((String) -> Void)?
     var allowConnection: ((String) -> Void)?

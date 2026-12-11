@@ -27,13 +27,19 @@ enum PanelTab: String, CaseIterable {
     }
 }
 
+enum BudsPanelPage: Equatable {
+    case controls, settings, shortcuts
+    var back: Self { self == .shortcuts ? .settings : .controls }
+}
+
 /// Reports content height independently of the window's scroll viewport.
 struct PanelView: View {
     let model: BudsViewModel
-    let noiseShortcut: NoiseModeShortcut
+    let shortcuts: GlobalShortcuts
     let onContentHeightChange: (CGFloat) -> Void
     @AppStorage("selectedPanelTab") private var storedTab = PanelTab.noise.rawValue
-    @ViewState private var showSettings = false
+    @ViewState private var page = BudsPanelPage.controls
+    @AppStorage(Blueutil.preferenceKey) private var powerEnabled = false
     private let localizer = Localizer.shared
 
     private var availableTabs: [PanelTab] {
@@ -66,9 +72,12 @@ struct PanelView: View {
 
     private var content: some View {
         VStack(spacing: 12) {
-            HeaderView(model: model, showSettings: $showSettings)
-            if showSettings {
-                SettingsCard(model: model, noiseShortcut: noiseShortcut)
+            HeaderView(model: model, page: $page)
+            if page == .shortcuts {
+                ShortcutsSettings(shortcuts: shortcuts, powerEnabled: powerEnabled,
+                                  helperAvailable: powerEnabled && Blueutil.executable() != nil)
+            } else if page == .settings {
+                SettingsCard(model: model, openShortcuts: { page = .shortcuts })
             } else if model.connection == .connected {
                 if let error = model.commandError {
                     Text(verbatim: error).font(.caption).foregroundStyle(.secondary)
@@ -144,7 +153,7 @@ struct TabBar: View {
 
 struct HeaderView: View {
     let model: BudsViewModel
-    @Binding var showSettings: Bool
+    @Binding var page: BudsPanelPage
 
     private var dotColor: Color {
         switch model.connection {
@@ -179,12 +188,12 @@ struct HeaderView: View {
                 }
             }
             Spacer()
-            if model.connection == .connected && !showSettings {
+            if model.connection == .connected && page == .controls {
                 action(tr("Refresh"), symbol: "arrow.clockwise") { model.refresh() }
             }
-            action(showSettings ? tr("Back") : tr("Settings"),
-                   symbol: showSettings ? "chevron.backward" : "gearshape") {
-                showSettings.toggle()
+            action(page == .controls ? tr("Settings") : tr("Back"),
+                   symbol: page == .controls ? "gearshape" : "chevron.backward") {
+                page = page == .controls ? .settings : page.back
             }
         }
         .padding(.horizontal, 2)
@@ -451,8 +460,7 @@ struct GesturesCard: View {
 
 struct SettingsCard: View {
     let model: BudsViewModel
-    let noiseShortcut: NoiseModeShortcut
-    @AppStorage(MenuBarIconStyle.defaultsKey) private var iconStyle = MenuBarIconStyle.earbuds
+    let openShortcuts: () -> Void
     @AppStorage(BudsViewModel.lowBatteryDefaultsKey) private var lowBattery = true
     @ViewState private var launchAtLogin = LaunchAtLogin.isEnabled
 
@@ -473,9 +481,7 @@ struct SettingsCard: View {
             AppLanguageSetting(localizer: .shared)
             MenuBarIconSetting()
             MenuBarBatterySetting()
-            if iconStyle == .bluetooth {
-                BluetoothPowerSetting()
-            }
+            BluetoothPowerSetting()
             SettingToggle(title: tr("Low battery notification (below 15%)"), isOn: lowBattery) { lowBattery = $0 }
             SettingToggle(title: tr("Launch at login"), isOn: launchAtLogin) { newValue in
                 LaunchAtLogin.setEnabled(newValue)
@@ -486,7 +492,8 @@ struct SettingsCard: View {
                 Text(tr("Support for this model has not been tested on hardware."))
                     .font(.caption).foregroundStyle(.secondary)
             }
-            NoiseModeShortcutSetting(shortcut: noiseShortcut)
+            Divider()
+            ShortcutsSettingsLink(open: openShortcuts)
             Divider()
             Button { NSApplication.shared.terminate(nil) } label: {
                 Label(tr("Quit"), systemImage: "power")

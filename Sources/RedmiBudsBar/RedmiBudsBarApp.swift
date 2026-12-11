@@ -19,7 +19,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var panelSizing = PanelSizing()
     private var clickMonitor: Any?
     private var keyMonitor: Any?
-    private let noiseShortcut = NoiseModeShortcut()
+    private let shortcuts = GlobalShortcuts(registrar: CarbonShortcutRegistrar())
     private let shortcutFeedback = ShortcutFeedbackPanel()
     private let bluetoothStatus = NativeBluetoothStatus()
     private let bluetoothMenu = BluetoothDeviceMenu()
@@ -47,8 +47,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         model = BudsViewModel()
         model.shortcutFeedback = { [weak self] message in self?.shortcutFeedback.show(message) }
-        noiseShortcut.onPress = { [weak self] in self?.model.toggleNoiseModeFromShortcut() }
-        noiseShortcut.start()
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         // The menu bar is the app’s primary entry point; never read the old hide-icon preference.
         statusItem.isVisible = true
@@ -72,13 +70,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self.bluetoothMenu.updatePower()
             if self.panelMode == .bluetooth, self.panel?.isVisible == true { self.bluetoothMenu.update() }
         }
+        shortcuts.onPress = { [weak self] action in
+            guard let self else { return }
+            if action == .noiseMode { self.model.toggleNoiseModeFromShortcut() }
+            else { self.bluetoothMenu.performPowerShortcut(action) { [weak self] in self?.shortcutFeedback.show($0) } }
+        }
+        shortcuts.start(powerAvailable: bluetoothMenu.powerShortcutsAvailable)
         updateStatusItem()
         observeModel()
         NotificationCenter.default.addObserver(
             forName: UserDefaults.didChangeNotification, object: nil, queue: .main
         ) { [weak self] _ in
             // Changing NSStatusItem visibility can itself post a defaults notification.
-            Task { @MainActor in self?.updateStatusItem() }
+            Task { @MainActor in
+                guard let self else { return }
+                self.shortcuts.setPowerAvailable(self.bluetoothMenu.powerShortcutsAvailable)
+                self.updateStatusItem()
+            }
         }
         LaunchAtLogin.applyDefaultOnFirstRun()
         if let url = launchPanelURL {
@@ -88,7 +96,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
-        noiseShortcut.stop()
+        shortcuts.stop()
         bluetoothStatus.stop()
         model?.stopBackgroundReconnects()
     }
@@ -270,7 +278,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self.schedulePanelResize()
         }
         let content: AnyView = switch mode {
-        case .buds: AnyView(PanelView(model: model, noiseShortcut: noiseShortcut, onContentHeightChange: onHeight))
+        case .buds: AnyView(PanelView(model: model, shortcuts: shortcuts, onContentHeightChange: onHeight))
         case .bluetooth: AnyView(BluetoothPanelView(controller: bluetoothMenu, model: model, onHeight: onHeight))
         }
         let hosting = NSHostingView(rootView: content)
@@ -303,6 +311,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func openPanel(_ mode: PanelMode = .buds) {
         guard panelAnchor != nil else { return }
+        shortcuts.setPowerAvailable(bluetoothMenu.powerShortcutsAvailable)
         if mode != panelMode {
             let anchor = mode == .buds ? externalAnchor : nil
             closePanel()
@@ -327,7 +336,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func closePanel() {
         guard let panel, panel.isVisible else { return }
-        noiseShortcut.cancelRecording()
+        shortcuts.cancelRecording()
         removeMonitors()
         panel.orderOut(nil)
         if panelMode == .bluetooth { self.panel = nil }
@@ -387,10 +396,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let consumed = MainActor.assumeIsolated {
                 guard let self else { return false }
                 if event.type == .keyUp {
-                    self.noiseShortcut.releaseRecordingKey(event)
+                    self.shortcuts.releaseRecordingKey(event)
                     return false
                 }
-                if self.noiseShortcut.capture(event) { return true }
+                if self.shortcuts.capture(event) { return true }
                 guard event.keyCode == 53 else { return false }  // Escape
                 self.closePanel()
                 return true

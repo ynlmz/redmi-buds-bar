@@ -212,3 +212,21 @@
 "Power controls require blueutil to be installed. Turning Bluetooth off disconnects all Bluetooth devices." = "El control requiere que blueutil esté instalado. Desactivar Bluetooth desconecta todos los dispositivos Bluetooth.";
 "The Bluetooth Settings link is always available." = "El enlace a los ajustes de Bluetooth siempre está disponible.";
 "Bluetooth power" = "Estado de Bluetooth";
+
+/* Global keyboard shortcuts */
+"Keyboard shortcuts" = "Atajos de teclado";
+"Select an action and record a key combination." = "Elige una acción y graba una combinación de teclas.";
+"Switch noise mode" = "Cambiar modo de ruido";
+"Turn Bluetooth on" = "Activar Bluetooth";
+"Turn Bluetooth off" = "Desactivar Bluetooth";
+"Toggle Bluetooth" = "Alternar Bluetooth";
+"Enable Bluetooth power control in Settings to use these shortcuts." = "Activa el control de energía de Bluetooth en Ajustes para usar estos atajos.";
+"Install blueutil to use Bluetooth power shortcuts." = "Instala blueutil para usar los atajos de Bluetooth.";
+"Turning Bluetooth off disconnects all Bluetooth devices." = "Al desactivar Bluetooth se desconectan todos los dispositivos Bluetooth.";
+"Bluetooth power shortcuts unavailable" = "Los atajos de Bluetooth no están disponibles";
+"Already used for “%@”." = "Ya se usa para «%@».";
+"Record…" = "Grabar…";
+"Set shortcut for %@" = "Asignar atajo para %@";
+"Clear shortcut for %@" = "Borrar atajo para %@";
+"Use keyboard shortcuts to control Bluetooth, or choose the Bluetooth menu bar icon and right-click it to open its panel." = "Controla Bluetooth con atajos de teclado o elige el icono de Bluetooth en la barra de menús y haz clic secundario para abrir su panel.";
+"Choose another combination to keep this standard shortcut available." = "Elige otra combinación para no bloquear este atajo estándar.";
