@@ -20,6 +20,8 @@ import Testing
         "Between", "Noise mode pair", "Choose modes…", "%@ and %@", "Connect your earbuds to choose modes.",
         "These earbuds don't support switching between two noise modes.",
         "The selected modes aren't available on these earbuds.",
+        "Device connections", "Connect to device", "Disconnect device", "Audio device for %@",
+        "Choose audio device…", "%@ (unavailable)", "No paired audio devices", "Remove device and shortcut",
         "Use keyboard shortcuts to control Bluetooth, or choose the Bluetooth menu bar icon and right-click it to open its panel."
     ]
     let resources = try #require(Localizer.resourceBundle())
@@ -29,7 +31,7 @@ import Testing
         for key in keys {
             let value = bundle.localizedString(forKey: key, value: "MISSING", table: nil)
             #expect(value != "MISSING")
-            if key.contains("%@") { #expect(value.contains("%@")) }
+            #expect(value.components(separatedBy: "%@").count == key.components(separatedBy: "%@").count)
         }
     }
 }
