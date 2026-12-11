@@ -23,7 +23,10 @@ struct NoiseShortcutCycleSetting: View {
                 let titles = active.map(\.title)
                 let valid = titles.count >= 2
                 let prompt = tr("Choose available modes")
-                DisclosureGroup(isExpanded: $isExpanded) {
+                ShortcutDisclosure(isExpanded: $isExpanded, title: tr("Cycle order"),
+                    identifier: "noise-shortcut-cycle",
+                    summary: valid ? titles.joined(separator: titles.count == 2 ? " ↔ " : " → ") : prompt,
+                    spokenSummary: valid ? titles.joined(separator: ", ") : prompt) {
                     VStack(alignment: .leading, spacing: 8) {
                         ForEach(available, id: \.self) { mode in
                             checkbox(for: mode, selected: active.contains(mode), supported: available)
@@ -33,18 +36,7 @@ struct NoiseShortcutCycleSetting: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.leading, 12)
                     .padding(.top, 8)
-                } label: {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(tr("Cycle order")).font(.callout.weight(.medium))
-                        note(valid ? titles.joined(separator: titles.count == 2 ? " ↔ " : " → ") : prompt)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .contentShape(Rectangle())
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(tr("Cycle order"))
-                    .accessibilityValue(valid ? titles.joined(separator: ", ") : prompt)
                 }
-                .accessibilityIdentifier("noise-shortcut-cycle")
                 if !valid { note(tr("The selected modes aren't available on these earbuds.")) }
             } else {
                 note(tr("These earbuds don't support switching between two noise modes."))

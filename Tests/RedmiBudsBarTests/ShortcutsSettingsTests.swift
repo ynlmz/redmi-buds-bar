@@ -20,7 +20,8 @@ import Testing
         "Cycle order", "Choose available modes", "Keep at least two modes selected.", "Connect your earbuds to choose modes.",
         "These earbuds don't support switching between two noise modes.",
         "The selected modes aren't available on these earbuds.",
-        "Device connections", "Connect to device", "Disconnect device", "Audio device for %@",
+        "Device connections", "Connect to device", "Disconnect device", "Toggle device connection",
+        "Expanded", "Collapsed", "Audio device for %@",
         "Choose audio device…", "%@ (unavailable)", "No paired audio devices", "Remove device and shortcut",
         "Use keyboard shortcuts to control Bluetooth, or choose the Bluetooth menu bar icon and right-click it to open its panel."
     ]

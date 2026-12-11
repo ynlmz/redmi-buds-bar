@@ -16,7 +16,7 @@ final class DeviceShortcutTargets {
 
     init(defaults: UserDefaults) {
         self.defaults = defaults
-        for action in ShortcutAction.allCases where action.connectionIntent != nil {
+        for action in ShortcutAction.deviceConnectionActions {
             if let data = defaults.data(forKey: Self.key(action)),
                let target = try? JSONDecoder().decode(Target.self, from: data), !target.id.isEmpty {
                 saved[action] = target

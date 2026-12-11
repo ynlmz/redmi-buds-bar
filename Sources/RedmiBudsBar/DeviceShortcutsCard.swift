@@ -15,23 +15,21 @@ struct DeviceShortcutsCard: View {
 
     var body: some View {
         Card {
-            DisclosureGroup(isExpanded: $expanded) {
-                VStack(alignment: .leading, spacing: 10) {
+            ShortcutDisclosure(isExpanded: $expanded, title: tr("Device connections"),
+                               identifier: "device-connection-shortcuts", symbol: "headphones") {
+                VStack(alignment: .leading, spacing: 7) {
                     let choices = DeviceShortcutChoice.all(in: menu.devices)
                     if choices.isEmpty {
                         Text(tr("Pair an audio device in Bluetooth Settings to use these shortcuts."))
                             .font(.caption).foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
-                    editor(.connectDevice, choices: choices)
-                    Divider()
-                    editor(.disconnectDevice, choices: choices)
-                }.padding(.top, 7)
-            } label: {
-                Label(tr("Device connections"), systemImage: "headphones")
-                    .font(.callout.weight(.medium))
+                    ForEach(ShortcutAction.deviceConnectionActions) { action in
+                        if action != .connectDevice { Divider() }
+                        editor(action, choices: choices)
+                    }
+                }.padding(.top, 8)
             }
-            .accessibilityIdentifier("device-connection-shortcuts")
             .onChange(of: expanded, initial: true) { _, open in
                 if open { menu.refreshPairedDevices() }
                 else if shortcuts.recording?.connectionIntent != nil { shortcuts.cancelRecording() }

@@ -146,20 +146,21 @@ final class BluetoothDeviceMenu {
     }
 
     func performDeviceShortcut(_ action: ShortcutAction, feedback: @escaping (String) -> Void) {
-        guard let connect = action.connectionIntent else { return }
+        guard let intent = action.connectionIntent else { return }
         guard let target = shortcutTargets[action] else {
             feedback(tr("Choose an audio device in Keyboard shortcuts.")); return
         }
         // Unlike the menu, shortcuts may run while the menu-bar power observer is stopped.
         // Only read on a deliberate press; never enable the radio or connect on launch.
-        changeConnection(.init(id: target.id, connect: connect), readPower: { self.readPowerOnce?() }, feedback: feedback)
+        changeConnection(id: target.id, intent: intent, readPower: { self.readPowerOnce?() }, feedback: feedback)
     }
 
     func changeConnection(_ request: BluetoothMenuRequests.Request) {
-        changeConnection(request, readPower: { self.power?() }, feedback: nil)
+        changeConnection(id: request.id, intent: request.connect ? .connect : .disconnect,
+                         readPower: { self.power?() }, feedback: nil)
     }
 
-    private func changeConnection(_ request: BluetoothMenuRequests.Request, readPower: () -> Bool?,
+    private func changeConnection(id: String, intent: DeviceConnectionIntent, readPower: () -> Bool?,
                                   feedback: ((String) -> Void)?) {
         guard requests.pending == nil, powerControl.target == nil else {
             feedback?(tr("Another Bluetooth change is in progress.")); return
@@ -169,10 +170,13 @@ final class BluetoothDeviceMenu {
 
         // Resolve the explicitly selected identity from the current paired list, not a
         // remembered name, visible row, or another device of the same model.
-        guard let endpoint = pairedEndpoints().first(where: { $0.row.id == request.id }), endpoint.row.supported else {
+        guard let endpoint = pairedEndpoints().first(where: { $0.row.id == id }), endpoint.row.supported else {
             feedback?(tr("The selected audio device is no longer available.")); return
         }
         let row = endpoint.row
+        // Compute toggle direction from this exact live endpoint, never cached UI,
+        // the previous keypress, or a guessed state.
+        let request = BluetoothMenuRequests.Request(id: row.id, connect: intent.desiredConnection(whileConnected: row.connected))
         guard row.connected != request.connect else {
             feedback?(request.connect ? tr("%@ is already connected.", row.name) : tr("%@ is already disconnected.", row.name))
             return

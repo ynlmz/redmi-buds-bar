@@ -4,16 +4,20 @@ import Carbon
 /// Stable identities for Carbon dispatch and preferences. The original noise key is
 /// deliberately read and written in place, so updates, clears and rollbacks agree.
 enum ShortcutAction: UInt32, CaseIterable, Identifiable {
-    case noiseMode = 1, bluetoothOn, bluetoothOff, bluetoothToggle, connectDevice, disconnectDevice
+    case noiseMode = 1, bluetoothOn = 2, bluetoothOff = 3, bluetoothToggle = 4
+    case connectDevice = 5, disconnectDevice = 6, toggleDevice = 7
     var id: Self { self }
     var isPowerAction: Bool { self == .bluetoothOn || self == .bluetoothOff || self == .bluetoothToggle }
-    var connectionIntent: Bool? {
+    static let deviceConnectionActions = allCases.filter { $0.connectionIntent != nil }
+    var connectionIntent: DeviceConnectionIntent? {
         switch self {
-        case .connectDevice: true
-        case .disconnectDevice: false
+        case .connectDevice: .connect
+        case .disconnectDevice: .disconnect
+        case .toggleDevice: .toggle
         default: nil
         }
     }
+
     var defaultsKey: String {
         switch self {
         case .noiseMode: "globalNoiseModeShortcut"
@@ -22,6 +26,7 @@ enum ShortcutAction: UInt32, CaseIterable, Identifiable {
         case .bluetoothToggle: "globalBluetoothToggleShortcut"
         case .connectDevice: "globalConnectDeviceShortcut"
         case .disconnectDevice: "globalDisconnectDeviceShortcut"
+        case .toggleDevice: "globalToggleDeviceShortcut"
         }
     }
 
@@ -33,6 +38,7 @@ enum ShortcutAction: UInt32, CaseIterable, Identifiable {
         case .bluetoothToggle: tr("Toggle Bluetooth")
         case .connectDevice: tr("Connect to device")
         case .disconnectDevice: tr("Disconnect device")
+        case .toggleDevice: tr("Toggle device connection")
         }
     }
 
@@ -41,7 +47,19 @@ enum ShortcutAction: UInt32, CaseIterable, Identifiable {
         case .bluetoothOn: true
         case .bluetoothOff: false
         case .bluetoothToggle: !current
-        case .noiseMode, .connectDevice, .disconnectDevice: nil
+        case .noiseMode, .connectDevice, .disconnectDevice, .toggleDevice: nil
+        }
+    }
+}
+
+enum DeviceConnectionIntent {
+    case connect, disconnect, toggle
+
+    func desiredConnection(whileConnected connected: Bool) -> Bool {
+        switch self {
+        case .connect: true
+        case .disconnect: false
+        case .toggle: !connected
         }
     }
 }

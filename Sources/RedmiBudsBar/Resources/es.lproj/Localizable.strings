@@ -239,6 +239,7 @@
 /* Per-device keyboard shortcuts */
 "Connect to device" = "Conectar a dispositivo";
 "Disconnect device" = "Desconectar dispositivo";
+"Toggle device connection" = "Alternar conexión del dispositivo";
 "Device connections" = "Conexiones de dispositivos";
 "Choose audio device…" = "Elegir dispositivo de audio…";
 "No paired audio devices" = "No hay dispositivos de audio enlazados";

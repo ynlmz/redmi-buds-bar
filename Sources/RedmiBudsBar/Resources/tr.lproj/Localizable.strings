@@ -239,6 +239,7 @@
 /* Per-device keyboard shortcuts */
 "Connect to device" = "Aygıta bağlan";
 "Disconnect device" = "Aygıtın bağlantısını kes";
+"Toggle device connection" = "Aygıt bağlantısını aç/kapat";
 "Device connections" = "Aygıt bağlantıları";
 "Choose audio device…" = "Ses aygıtı seç…";
 "No paired audio devices" = "Eşlenmiş ses aygıtı yok";

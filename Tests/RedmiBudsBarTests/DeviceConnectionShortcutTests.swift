@@ -17,6 +17,7 @@ private func audio(_ id: String, _ name: String = "Buds", connected: Bool = fals
     var timeout: Duration = .seconds(12)
     var devices: [BluetoothMenuDevice] = []
     var authPower: Bool? = true, reads = 0
+    var inventoryReads = 0
     var opened: [String] = [], closed: [String] = [], allowed: [String] = [], paused: [String] = []
     var notices: [String] = [], opens: [ConnectionReceiver] = []
     var openResult = kIOReturnSuccess, closeResult = kIOReturnSuccess
@@ -25,7 +26,8 @@ private func audio(_ id: String, _ name: String = "Buds", connected: Bool = fals
         let controller = BluetoothDeviceMenu(powerOptIn: { false }, hasPowerHelper: { false },
             runPower: { _ in Issue.record("Device shortcut must never change power"); return false },
             defaults: keys.defaults, connectionTimeout: timeout, pairedEndpoints: { [unowned self] in
-                devices.map { row in PairedAudioEndpoint(row: row, open: { [unowned self] receiver in
+                inventoryReads += 1
+                return devices.map { row in PairedAudioEndpoint(row: row, open: { [unowned self] receiver in
                     opened.append(row.id); opens.append(receiver); return openResult
                 }, close: { [unowned self] in closed.append(row.id); return closeResult }) }
             })
@@ -201,6 +203,151 @@ private func audio(_ id: String, _ name: String = "Buds", connected: Bool = fals
     let max = ContinuousClock.now + .seconds(2)
     while f.menu.requests.pending != nil && ContinuousClock.now < max { try? await Task.sleep(for: .milliseconds(3)) }
     #expect(f.notices == [tr("Connected to %@.", "Buds")] && f.opened == ["A"])
+}
+
+@Test @MainActor func toggleAddsItsOwnStableOptInKeyAndPreservesOldConfigurations() {
+    let f = AudioFixture(); defer { f.clean() }
+    #expect(ShortcutAction.allCases.map(\.rawValue) == [1, 2, 3, 4, 5, 6, 7])
+    #expect(ShortcutAction.allCases.map(\.defaultsKey) == [
+        "globalNoiseModeShortcut", "globalBluetoothOnShortcut", "globalBluetoothOffShortcut",
+        "globalBluetoothToggleShortcut", "globalConnectDeviceShortcut", "globalDisconnectDeviceShortcut",
+        "globalToggleDeviceShortcut",
+    ])
+    let connect = audio("A"), disconnect = audio("B"), toggle = audio("C")
+    f.choose(connect, .connectDevice); f.choose(disconnect, .disconnectDevice)
+    f.keys.record(.connectDevice, f.keys.event("j", code: UInt16(kVK_ANSI_J)))
+    f.keys.record(.disconnectDevice, f.keys.event("k", code: UInt16(kVK_ANSI_K)))
+    f.keys.shortcuts.stop(); f.keys.shortcuts.start(powerAvailable: false)
+    #expect(f.keys.shortcuts.key(for: .toggleDevice) == nil)
+    #expect(DeviceShortcutTargets(defaults: f.keys.defaults)[.toggleDevice] == nil)
+    let preservedKeys = [ShortcutAction.connectDevice, .disconnectDevice].map {
+        f.keys.defaults.data(forKey: $0.defaultsKey)
+    }
+    f.choose(toggle, .toggleDevice)
+    #expect(f.keys.registrar.registered[.toggleDevice] == nil)
+    f.keys.record(.toggleDevice, f.keys.event("j", code: UInt16(kVK_ANSI_J)))
+    #expect(f.keys.shortcuts.issues[.toggleDevice] == .duplicate(.connectDevice))
+    f.keys.record(.toggleDevice, f.keys.event("k", code: UInt16(kVK_ANSI_K)))
+    #expect(f.keys.shortcuts.issues[.toggleDevice] == .duplicate(.disconnectDevice))
+    f.keys.record(.toggleDevice, f.keys.event("u", code: UInt16(kVK_ANSI_U)))
+    f.keys.shortcuts.stop(); f.keys.shortcuts.start(powerAvailable: false)
+    #expect(f.keys.registrar.registered[.toggleDevice]?.keyCode == UInt32(kVK_ANSI_U))
+    #expect([ShortcutAction.connectDevice, .disconnectDevice].map {
+        f.keys.defaults.data(forKey: $0.defaultsKey)
+    } == preservedKeys)
+    let restored = DeviceShortcutTargets(defaults: f.keys.defaults)
+    #expect(restored[.connectDevice]?.id == connect.id)
+    #expect(restored[.disconnectDevice]?.id == disconnect.id)
+    #expect(restored[.toggleDevice]?.id == toggle.id)
+    f.choose(nil, .toggleDevice); f.keys.shortcuts.clear(.toggleDevice)
+    #expect(DeviceShortcutTargets(defaults: f.keys.defaults)[.toggleDevice] == nil)
+    #expect(Set(f.keys.registrar.registered.keys) == [.connectDevice, .disconnectDevice])
+    #expect(f.opened.isEmpty && f.closed.isEmpty)
+}
+
+@Test @MainActor func toggleHotkeyUsesActualPairedSnapshotAndSelectedIdentityForEachDirection() throws {
+    let f = AudioFixture(); defer { f.clean() }
+    let a = audio("A", "Headphones", connected: true)
+    let other = audio("B", "Headphones", connected: true) // matching display name isn't identity
+    f.devices = [a, other]
+    f.menu.refreshPairedDevices() // cache still says A is connected
+    f.choose(a, .toggleDevice)
+    f.keys.record(.toggleDevice, f.keys.event("u", code: UInt16(kVK_ANSI_U)))
+    f.keys.shortcuts.releaseRecordingKey(f.keys.event("u", code: UInt16(kVK_ANSI_U), type: .keyUp))
+    f.keys.shortcuts.onPress = { [weak f] action in f?.press(action) }
+
+    func tap() {
+        f.keys.registrar.events?(.toggleDevice, true)
+        f.keys.registrar.events?(.toggleDevice, true) // held key won't alternate
+        f.keys.registrar.events?(.toggleDevice, false)
+    }
+    f.devices = [audio(a.id, "Renamed"), other]
+    let checks = f.inventoryReads
+    tap()
+    #expect(f.inventoryReads == checks + 1)
+    #expect(f.opened == ["A"] && f.closed.isEmpty && f.notices.isEmpty)
+    #expect(f.menu.requests.pending == .init(id: "A", connect: true))
+    f.devices = [audio(a.id, "Renamed", connected: true), other]
+    tap() // this later press still can't disconnect while the first request is in flight
+    #expect(f.inventoryReads == checks + 1)
+    #expect(f.closed.isEmpty && f.notices.last == tr("Another Bluetooth change is in progress."))
+    let first = try #require(f.opens.first)
+    first.onResult?(true)
+    #expect(f.notices.last == tr("Connected to %@.", "Renamed"))
+
+    f.devices = [audio(a.id, "Renamed"), other] // externally disconnected before the next press
+    tap()
+    #expect(f.opened == ["A", "A"] && f.closed.isEmpty)
+    let second = try #require(f.opens.last)
+    f.devices = [audio(a.id, "Renamed", connected: true), other]
+    second.onResult?(true)
+    tap()
+    #expect(f.closed == ["A"] && f.paused == ["A"] && f.allowed == ["A", "A"])
+    #expect(f.notices.last == tr("Disconnected from %@.", "Renamed"))
+}
+
+@Test @MainActor func toggleNeverEnablesRadioOrActsOnUnpairedUnsupportedOrUnselectedDevices() {
+    let f = AudioFixture(); defer { f.clean() }
+    let a = audio("A", connected: true)
+    f.devices = [a]
+    f.choose(a, .connectDevice); f.choose(a, .disconnectDevice) // still no toggle target
+    f.press(.toggleDevice)
+    #expect(f.reads == 0 && f.inventoryReads == 0)
+    #expect(f.notices.last == tr("Choose an audio device in Keyboard shortcuts."))
+    f.choose(a, .toggleDevice)
+    f.authPower = false; f.press(.toggleDevice)
+    #expect(f.notices.last == tr("Bluetooth is off"))
+    f.authPower = nil; f.press(.toggleDevice)
+    #expect(f.notices.last == tr("Bluetooth status unavailable") && f.inventoryReads == 0)
+    f.authPower = true
+    f.devices = [audio("B", connected: true)]; f.press(.toggleDevice)
+    #expect(f.notices.last == tr("The selected audio device is no longer available."))
+    f.devices = [audio(a.id, connected: true, supported: false)]; f.press(.toggleDevice)
+    #expect(f.notices.last == tr("The selected audio device is no longer available."))
+    #expect(f.opened.isEmpty && f.closed.isEmpty && f.paused.isEmpty && f.allowed.isEmpty)
+}
+
+@Test @MainActor func toggleSharesPowerAndMenuLocks() throws {
+    let f = AudioFixture(); defer { f.clean() }
+    let a = audio("A", connected: true), other = audio("B")
+    f.devices = [a,other]
+    f.choose(a, .toggleDevice)
+    f.menu.power = { true }
+    f.menu.changeConnection(.init(id: other.id, connect: true))
+    f.press(.toggleDevice)
+    #expect(f.closed.isEmpty && f.notices.last == tr("Another Bluetooth change is in progress."))
+    let open = try #require(f.opens.first)
+    open.onResult?(false)
+    f.menu.powerControl.request(false, current: true, permitted: true, run: { _ in false }, readOnce: { true })
+    f.press(.toggleDevice)
+    #expect(f.closed.isEmpty && f.notices.last == tr("Another Bluetooth change is in progress."))
+}
+
+@Test @MainActor func toggleRestoresAutomaticReconnectWhenCloseFails() {
+    let f = AudioFixture(); defer { f.clean() }
+    let a = audio("A", connected: true)
+    f.devices = [a]
+    f.choose(a, .toggleDevice)
+    f.closeResult = kIOReturnError
+    f.press(.toggleDevice)
+    #expect(f.closed == ["A"] && f.paused == ["A"] && f.allowed == ["A"])
+    #expect(f.notices.last == tr("Could not disconnect %@.", a.name))
+    #expect(f.menu.requests.pending == nil)
+}
+
+@Test @MainActor func toggleKeepsSharedTimeoutAndDoesNotAutomaticallyRetry() async {
+    let f = AudioFixture(); defer { f.clean() }
+    f.timeout = .milliseconds(20)
+    let a = audio("A")
+    f.devices = [a]; f.choose(a, .toggleDevice)
+    f.press(.toggleDevice)
+    let max = ContinuousClock.now + .seconds(2)
+    while f.menu.requests.pending != nil && ContinuousClock.now < max { try? await Task.sleep(for: .milliseconds(3)) }
+    #expect(f.menu.requests.pending == nil && f.opened == ["A"])
+    #expect(f.notices.last == tr("Could not connect to %@.", a.name))
+    f.devices = [audio(a.id, connected: true)]
+    f.press(.toggleDevice)
+    #expect(f.closed == ["A"] && f.opened == ["A"])
 }
 
 @Test(requiresPanelRendering) @MainActor func deviceShortcutEditorFitsPanelForEmptyPairedAndUnavailableTargets() throws {

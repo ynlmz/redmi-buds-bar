@@ -5,7 +5,7 @@ import Testing
 @testable import RedmiBudsBar
 
 @Test(requiresPanelRendering) @MainActor
-func combinedShortcutsFitTheRealPanelWidthWithDeviceDetailsExpanded() throws {
+func combinedShortcutsFitTheRealPanelWidthWithAllThreeDeviceActions() throws {
     let fixture = ShortcutsFixture()
     defer { fixture.cleanup() }
     let localizer = Localizer.shared, originalLanguage = localizer.choice
@@ -34,9 +34,11 @@ func combinedShortcutsFitTheRealPanelWidthWithDeviceDetailsExpanded() throws {
     menu.refreshPairedDevices()
     menu.shortcutTargets.choose(speaker, for: .connectDevice)
     menu.shortcutTargets.choose(audio, for: .disconnectDevice)
+    menu.shortcutTargets.choose(speaker, for: .toggleDevice)
     fixture.record(.noiseMode, fixture.event("n", code: 45, flags: [.control, .option]))
     fixture.record(.connectDevice, fixture.event("j", code: 38, flags: [.control, .option]))
     fixture.record(.disconnectDevice, fixture.event("k", code: 40, flags: [.control, .option]))
+    fixture.record(.toggleDevice, fixture.event("u", code: 32, flags: [.control, .option]))
 
     let output = ProcessInfo.processInfo.environment["REDMI_BUDS_COMBINED_SHORTCUT_RENDER_DIR"]
         .map(URL.init(fileURLWithPath:))

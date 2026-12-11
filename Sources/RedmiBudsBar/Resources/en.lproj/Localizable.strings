@@ -239,6 +239,7 @@
 /* Per-device keyboard shortcuts */
 "Connect to device" = "Connect to device";
 "Disconnect device" = "Disconnect device";
+"Toggle device connection" = "Toggle device connection";
 "Device connections" = "Device connections";
 "Choose audio device…" = "Choose audio device…";
 "No paired audio devices" = "No paired audio devices";
