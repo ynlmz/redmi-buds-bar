@@ -308,3 +308,11 @@
 "Configured: %ld" = "Atanan kısayol: %ld";
 "Icon" = "Simge";
 "Appearance" = "Görünüm";
+
+"Check" = "Kontrol et";
+"Checking %@…" = "%@ kontrol ediliyor…";
+"Check availability of %@" = "%@ erişimini kontrol et";
+"Check whether this device responds without connecting." = "Bağlantı kurmadan cihazın yanıt verip vermediğini kontrol et.";
+"Checking availability…" = "Kontrol ediliyor…";
+"No response confirmed" = "Yanıt doğrulanamadı";
+"Just responded" = "Az önce yanıt verdi";

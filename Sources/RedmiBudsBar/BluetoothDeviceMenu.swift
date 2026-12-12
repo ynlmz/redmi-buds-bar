@@ -57,6 +57,8 @@ final class BluetoothMenuRequests {
 final class BluetoothDeviceMenu {
     let shortcutTargets: DeviceShortcutTargets
     let requests = BluetoothMenuRequests()
+    let availability: BluetoothMenuAvailability
+    private var panelVisible = false
     private let connectionTimeout: Duration
     private let pairedEndpoints: @MainActor () -> [PairedAudioEndpoint]
     let powerControl = BluetoothPowerControl()
@@ -72,9 +74,11 @@ final class BluetoothDeviceMenu {
          runPower: @escaping (Bool) async -> Bool = Blueutil.setPower,
          defaults: UserDefaults = .standard,
          connectionTimeout: Duration = .seconds(12),
+         availability: BluetoothMenuAvailability? = nil,
          pairedEndpoints: @escaping @MainActor () -> [PairedAudioEndpoint] = { PairedAudioEndpoint.systemInventory() }) {
         self.shortcutTargets = DeviceShortcutTargets(defaults: defaults)
         self.pairedEndpoints = pairedEndpoints
+        self.availability = availability ?? BluetoothMenuAvailability()
         self.connectionTimeout = connectionTimeout
         self.powerOptIn = powerOptIn
         self.hasPowerHelper = hasPowerHelper
@@ -82,6 +86,7 @@ final class BluetoothDeviceMenu {
     }
 
     private func requestPower(_ on: Bool, current: Bool?, completion: ((BluetoothPowerControl.Failure?) -> Void)? = nil) {
+        availability.reset()
         powerControl.request(on, current: current,
             permitted: powerShortcutsAvailable && requests.pending == nil,
             run: runPower, readOnce: { [weak self] in self?.readPowerOnce?() }, completion: completion)
@@ -123,8 +128,43 @@ final class BluetoothDeviceMenu {
     private(set) var devices: [BluetoothMenuDevice] = []
     private(set) var powered: Bool?
 
+    func panelDidOpen() {
+        availability.reset()
+        panelVisible = true
+        update()
+    }
+
+    func panelDidClose() {
+        panelVisible = false
+        availability.reset()
+    }
+
+    enum RowAction: Equatable { case check, checking, connect, disconnect }
+
+    func action(for device: BluetoothMenuDevice) -> RowAction? {
+        guard device.supported else { return nil }
+        if device.connected { return .disconnect }
+        guard panelVisible, powered == true, powerControl.target == nil else { return nil }
+        switch availability.status(device.id) {
+        case .checking: return .checking
+        case .responded: return .connect
+        case .unknown, .unconfirmed: return .check
+        }
+    }
+
+    func checkAvailability(id: String) {
+        guard panelVisible, requests.pending == nil, powerControl.target == nil, !availability.checking else { return }
+        update()
+        guard let device = devices.first(where: { $0.id == id }), action(for: device) == .check else { return }
+        availability.check(id) { [weak self] in self?.update() }
+    }
+
     func refreshPairedDevices() {
         let next = pairedEndpoints().map(\.row)
+        if let id = availability.id {
+            let matching = next.filter { $0.id == id }
+            if matching.count != 1 || !matching[0].supported || matching[0].connected { availability.reset() }
+        }
         if devices != next { devices = next }
     }
 
@@ -135,6 +175,7 @@ final class BluetoothDeviceMenu {
 
     func updatePower() {
         powered = power?()
+        if powered != true { availability.reset() }
         powerControl.observe(powered)
     }
 
@@ -156,6 +197,11 @@ final class BluetoothDeviceMenu {
     }
 
     func changeConnection(_ request: BluetoothMenuRequests.Request) {
+        // An expired or stale menu click cannot initiate a connection. Global
+        // shortcuts are separate, explicit commands and do not require a menu.
+        if request.connect {
+            guard panelVisible, availability.status(request.id) == .responded else { return }
+        }
         changeConnection(id: request.id, intent: request.connect ? .connect : .disconnect,
                          readPower: { self.power?() }, feedback: nil)
     }
@@ -165,6 +211,7 @@ final class BluetoothDeviceMenu {
         guard requests.pending == nil, powerControl.target == nil else {
             feedback?(tr("Another Bluetooth change is in progress.")); return
         }
+        availability.reset()
         guard let on = readPower() else { feedback?(tr("Bluetooth status unavailable")); return }
         guard on else { feedback?(tr("Bluetooth is off")); return }
 

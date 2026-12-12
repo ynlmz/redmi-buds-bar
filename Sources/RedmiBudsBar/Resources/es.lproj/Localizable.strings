@@ -308,3 +308,11 @@
 "Configured: %ld" = "Configurados: %ld";
 "Icon" = "Icono";
 "Appearance" = "Apariencia";
+
+"Check" = "Comprobar";
+"Checking %@…" = "Comprobando %@…";
+"Check availability of %@" = "Comprobar disponibilidad de %@";
+"Check whether this device responds without connecting." = "Comprueba si el dispositivo responde sin conectarlo.";
+"Checking availability…" = "Comprobando…";
+"No response confirmed" = "Sin respuesta confirmada";
+"Just responded" = "Acaba de responder";

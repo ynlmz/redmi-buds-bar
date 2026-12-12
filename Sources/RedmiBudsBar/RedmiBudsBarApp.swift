@@ -308,7 +308,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             panel = nil
             panelMode = mode
         }
-        if mode == .bluetooth { bluetoothMenu.update() }
+        if mode == .bluetooth { bluetoothMenu.panelDidOpen() }
         let panel = self.panel ?? makePanel()
         self.panel = panel
         syncPanelSize()
@@ -329,7 +329,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         bluetoothAppearance.cancelColorPreview()
         removeMonitors()
         panel.orderOut(nil)
-        if panelMode == .bluetooth { self.panel = nil }
+        if panelMode == .bluetooth {
+            bluetoothMenu.panelDidClose()
+            self.panel = nil
+        }
         externalAnchor = nil
     }
 

@@ -25,7 +25,9 @@ private func audio(_ id: String, _ name: String = "Buds", connected: Bool = fals
     lazy var menu: BluetoothDeviceMenu = {
         let controller = BluetoothDeviceMenu(powerOptIn: { false }, hasPowerHelper: { false },
             runPower: { _ in Issue.record("Device shortcut must never change power"); return false },
-            defaults: keys.defaults, connectionTimeout: timeout, pairedEndpoints: { [unowned self] in
+            defaults: keys.defaults, connectionTimeout: timeout,
+            availability: .init(probe: { _, reply in reply(true); return DispatchWorkItem {} }),
+            pairedEndpoints: { [unowned self] in
                 inventoryReads += 1
                 return devices.map { row in PairedAudioEndpoint(row: row, open: { [unowned self] receiver in
                     opened.append(row.id); opens.append(receiver); return openResult
@@ -178,6 +180,8 @@ private func audio(_ id: String, _ name: String = "Buds", connected: Bool = fals
     let a = audio("A"), b = audio("B", connected: true)
     f.devices = [a,b]; f.choose(a, .connectDevice); f.choose(b, .disconnectDevice)
     f.menu.power = { true }
+    f.menu.panelDidOpen()
+    f.menu.checkAvailability(id: a.id)
     f.menu.changeConnection(.init(id: a.id, connect: true))
     f.press(.disconnectDevice)
     #expect(f.opened == ["A"] && f.closed.isEmpty && f.reads == 0)
@@ -330,6 +334,8 @@ func deadlineRecognizesConfirmedLinkWithoutOpeningTwice() async throws {
     f.devices = [a,other]
     f.choose(a, .toggleDevice)
     f.menu.power = { true }
+    f.menu.panelDidOpen()
+    f.menu.checkAvailability(id: other.id)
     f.menu.changeConnection(.init(id: other.id, connect: true))
     f.press(.toggleDevice)
     #expect(f.closed.isEmpty && f.notices.last == tr("Another Bluetooth change is in progress."))
