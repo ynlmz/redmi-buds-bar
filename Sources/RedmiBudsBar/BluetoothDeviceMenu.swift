@@ -57,7 +57,6 @@ final class BluetoothMenuRequests {
 final class BluetoothDeviceMenu {
     let shortcutTargets: DeviceShortcutTargets
     let requests = BluetoothMenuRequests()
-    let availability: BluetoothMenuAvailability
     private var panelVisible = false
     private let connectionTimeout: Duration
     private let pairedEndpoints: @MainActor () -> [PairedAudioEndpoint]
@@ -74,11 +73,9 @@ final class BluetoothDeviceMenu {
          runPower: @escaping (Bool) async -> Bool = Blueutil.setPower,
          defaults: UserDefaults = .standard,
          connectionTimeout: Duration = .seconds(12),
-         availability: BluetoothMenuAvailability? = nil,
          pairedEndpoints: @escaping @MainActor () -> [PairedAudioEndpoint] = { PairedAudioEndpoint.systemInventory() }) {
         self.shortcutTargets = DeviceShortcutTargets(defaults: defaults)
         self.pairedEndpoints = pairedEndpoints
-        self.availability = availability ?? BluetoothMenuAvailability()
         self.connectionTimeout = connectionTimeout
         self.powerOptIn = powerOptIn
         self.hasPowerHelper = hasPowerHelper
@@ -86,13 +83,9 @@ final class BluetoothDeviceMenu {
     }
 
     private func requestPower(_ on: Bool, current: Bool?, completion: ((BluetoothPowerControl.Failure?) -> Void)? = nil) {
-        availability.stop()
         powerControl.request(on, current: current,
             permitted: powerShortcutsAvailable && requests.pending == nil,
-            run: runPower, readOnce: { [weak self] in self?.readPowerOnce?() }, completion: { [weak self] failure in
-                self?.updateAvailability()
-                completion?(failure)
-            })
+            run: runPower, readOnce: { [weak self] in self?.readPowerOnce?() }, completion: completion)
     }
 
     func changePower(_ on: Bool) { requestPower(on, current: powered) }
@@ -139,32 +132,17 @@ final class BluetoothDeviceMenu {
 
     func panelDidClose() {
         panelVisible = false
-        availability.stop()
     }
 
-    enum RowAction: Equatable { case connect, disconnect }
-
-    func action(for device: BluetoothMenuDevice) -> RowAction? {
-        guard device.supported else { return nil }
-        if device.connected { return .disconnect }
-        guard panelVisible, powered == true, powerControl.target == nil else { return nil }
-        return availability.responded(device.id) ? .connect : nil
+    func canToggleMenuDevice(id: String) -> Bool {
+        guard panelVisible, powered == true, requests.pending == nil, powerControl.target == nil else { return false }
+        let matches = devices.filter { $0.id == id }
+        return matches.count == 1 && matches.first?.supported == true
     }
 
-    private func updateAvailability() {
-        guard panelVisible, powered == true, powerControl.target == nil, requests.pending == nil else {
-            availability.stop()
-            return
-        }
-        // Never probe another device by name or guess between conflicting rows.
-        let unique = Dictionary(grouping: devices, by: \.id)
-        let targets = devices.filter { !$0.connected && $0.supported && unique[$0.id]?.count == 1 }
-            .sorted { first, second in
-                let firstBuds = BudsModel.isRedmiBuds(name: first.name)
-                let secondBuds = BudsModel.isRedmiBuds(name: second.name)
-                return firstBuds != secondBuds ? firstBuds : first.id < second.id
-            }
-        availability.observe(targets.map(\.id)) { [weak self] in self?.update() }
+    func toggleMenuDevice(id: String) {
+        guard canToggleMenuDevice(id: id) else { return }
+        changeConnection(id: id, intent: .toggle, feedback: nil)
     }
 
     func refreshPairedDevices() {
@@ -180,7 +158,6 @@ final class BluetoothDeviceMenu {
     func updatePower() {
         powered = power?()
         powerControl.observe(powered)
-        updateAvailability()
     }
 
     func showBuds() { openBuds?() }
@@ -195,32 +172,32 @@ final class BluetoothDeviceMenu {
         guard let target = shortcutTargets[action] else {
             feedback(tr("Choose an audio device in Keyboard shortcuts.")); return
         }
-        // Unlike the menu, shortcuts may run while the menu-bar power observer is stopped.
-        // Only read on a deliberate press; never enable the radio or connect on launch.
-        changeConnection(id: target.id, intent: intent, readPower: { self.readPowerOnce?() }, feedback: feedback)
+        changeConnection(id: target.id, intent: intent, feedback: feedback)
     }
 
-    func changeConnection(_ request: BluetoothMenuRequests.Request) {
-        // An expired or stale menu click cannot initiate a connection. Global
-        // shortcuts are separate, explicit commands and do not require a menu.
-        if request.connect {
-            guard panelVisible, availability.responded(request.id) else { return }
-        }
-        changeConnection(id: request.id, intent: request.connect ? .connect : .disconnect,
-                         readPower: { self.power?() }, feedback: nil)
+    private func currentEndpoint(id: String) -> PairedAudioEndpoint? {
+        let matches = pairedEndpoints().filter { $0.row.id == id }
+        guard matches.count == 1, let endpoint = matches.first, endpoint.row.supported else { return nil }
+        return endpoint
     }
 
-    private func changeConnection(id: String, intent: DeviceConnectionIntent, readPower: () -> Bool?,
-                                  feedback: ((String) -> Void)?) {
+    private func changeConnection(id: String, intent: DeviceConnectionIntent, feedback: ((String) -> Void)?) {
         guard requests.pending == nil, powerControl.target == nil else {
             feedback?(tr("Another Bluetooth change is in progress.")); return
         }
-        guard let on = readPower() else { feedback?(tr("Bluetooth status unavailable")); return }
-        guard on else { feedback?(tr("Bluetooth is off")); return }
+        // A row press and a keyboard shortcut share a single fresh power
+        // read. Never turn the radio on or rely on a previously drawn row.
+        let on = readPowerOnce?()
+        guard on == true else {
+            if panelVisible { powered = on }
+            feedback?(on == nil ? tr("Bluetooth status unavailable") : tr("Bluetooth is off"))
+            return
+        }
 
         // Resolve the explicitly selected identity from the current paired list, not a
         // remembered name, visible row, or another device of the same model.
-        guard let endpoint = pairedEndpoints().first(where: { $0.row.id == id }), endpoint.row.supported else {
+        guard let endpoint = currentEndpoint(id: id) else {
+            if panelVisible { refreshPairedDevices() }
             feedback?(tr("The selected audio device is no longer available.")); return
         }
         let row = endpoint.row
@@ -231,8 +208,7 @@ final class BluetoothDeviceMenu {
             feedback?(request.connect ? tr("%@ is already connected.", row.name) : tr("%@ is already disconnected.", row.name))
             return
         }
-        guard requests.begin(request, powered: on, supported: row.supported, connected: row.connected) else { return }
-        availability.stop()
+        guard requests.begin(request, powered: true, supported: row.supported, connected: row.connected) else { return }
         // A callback from a finished attempt must not clear a newer request to the same device.
         let attempt = UUID()
         currentAttempt = attempt
@@ -284,7 +260,7 @@ final class BluetoothDeviceMenu {
     }
 
     private func linkIsConnected(_ id: String) -> Bool {
-        pairedEndpoints().contains { $0.row.id == id && $0.row.supported && $0.row.connected }
+        currentEndpoint(id: id)?.row.connected == true
     }
 
     private var currentAttempt: UUID?
