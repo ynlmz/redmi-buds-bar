@@ -14,7 +14,6 @@ private func audio(_ id: String, _ name: String = "Buds", connected: Bool = fals
 /// this fixture cannot switch the Mac's Bluetooth power or change a real link.
 @MainActor private final class AudioFixture {
     let keys: ShortcutsFixture
-    var menuNow = ContinuousClock.now + .seconds(3600)
     var timeout: Duration = .seconds(12)
     var devices: [BluetoothMenuDevice] = []
     var authPower: Bool? = true, reads = 0
@@ -27,7 +26,6 @@ private func audio(_ id: String, _ name: String = "Buds", connected: Bool = fals
         let controller = BluetoothDeviceMenu(powerOptIn: { false }, hasPowerHelper: { false },
             runPower: { _ in Issue.record("Device shortcut must never change power"); return false },
             defaults: keys.defaults, connectionTimeout: timeout,
-            availability: .init(now: { [unowned self] in menuNow }, probe: { _, reply in reply(true); return DispatchWorkItem {} }),
             pairedEndpoints: { [unowned self] in
                 inventoryReads += 1
                 return devices.map { row in PairedAudioEndpoint(row: row, open: { [unowned self] receiver in
@@ -182,15 +180,13 @@ private func audio(_ id: String, _ name: String = "Buds", connected: Bool = fals
     f.devices = [a,b]; f.choose(a, .connectDevice); f.choose(b, .disconnectDevice)
     f.menu.power = { true }
     f.menu.panelDidOpen()
-    f.menuNow += .milliseconds(350)
-    f.menu.availability.wakeIfDue()
-    f.menu.changeConnection(.init(id: a.id, connect: true))
+    f.menu.toggleMenuDevice(id: a.id)
     f.press(.disconnectDevice)
-    #expect(f.opened == ["A"] && f.closed.isEmpty && f.reads == 0)
+    #expect(f.opened == ["A"] && f.closed.isEmpty && f.reads == 1)
     #expect(f.notices.last == tr("Another Bluetooth change is in progress."))
     f.opens[0].onResult?(false)
     f.press(.connectDevice)
-    f.menu.changeConnection(.init(id: b.id, connect: false))
+    f.menu.toggleMenuDevice(id: b.id)
     #expect(f.opened == ["A","A"] && f.closed.isEmpty)
     f.opens[1].onResult?(false)
     f.menu.powerControl.request(false, current: true, permitted: true, run: { _ in false }, readOnce: { true })
@@ -337,9 +333,7 @@ func deadlineRecognizesConfirmedLinkWithoutOpeningTwice() async throws {
     f.choose(a, .toggleDevice)
     f.menu.power = { true }
     f.menu.panelDidOpen()
-    f.menuNow += .milliseconds(350)
-    f.menu.availability.wakeIfDue()
-    f.menu.changeConnection(.init(id: other.id, connect: true))
+    f.menu.toggleMenuDevice(id: other.id)
     f.press(.toggleDevice)
     #expect(f.closed.isEmpty && f.notices.last == tr("Another Bluetooth change is in progress."))
     let open = try #require(f.opens.first)
@@ -404,4 +398,138 @@ func toggleKeepsSharedTimeoutAndDoesNotAutomaticallyRetry() async throws {
         }
     }
     #expect(f.opened.isEmpty && f.closed.isEmpty)
+}
+
+@Test @MainActor func menuRowToggleUsesFreshIdentityAndDirectionRatherThanRenderedState() throws {
+    let f = AudioFixture(); defer { f.clean() }
+    let paired = audio("A"), linked = audio("A", connected: true), peer = audio("B")
+    f.devices = [paired, peer]
+    f.menu.power = { true }
+    f.menu.panelDidOpen()
+    f.devices = [linked, peer] // external link change while the screen still shows paired
+    f.menu.toggleMenuDevice(id: paired.id)
+    #expect(f.closed == ["A"] && f.paused == ["A"] && f.reads == 1)
+    f.devices = [paired, peer]
+    f.menu.toggleMenuDevice(id: linked.id)
+    #expect(f.opened == ["A"] && f.allowed == ["A"] && f.reads == 2)
+    #expect(!f.menu.canToggleMenuDevice(id: peer.id))
+    f.menu.toggleMenuDevice(id: peer.id)
+    #expect(f.opened == ["A"] && f.reads == 2)
+    let first = try #require(f.opens.first)
+    first.onResult?(false)
+    #expect(f.menu.requests.failure == paired.name)
+    f.menu.panelDidClose()
+    f.menu.panelDidOpen()
+    f.menu.toggleMenuDevice(id: paired.id)
+    #expect(f.menu.requests.failure == nil && f.opened == ["A", "A"])
+    f.opens.last?.onResult?(true)
+}
+
+@Test @MainActor func menuRowsRejectStaleDuplicateMissingAndUnsupportedDevices() {
+    let f = AudioFixture(); defer { f.clean() }
+    let paired = audio("A"), keyboard = audio("A", supported: false)
+    f.menu.power = { true }
+    for replacement in [[audio("B")], [keyboard], [paired, paired], [paired, audio("A", connected: true)], []] {
+        f.devices = [paired]
+        f.menu.panelDidOpen()
+        #expect(f.menu.canToggleMenuDevice(id: "A"))
+        f.devices = replacement
+        f.menu.toggleMenuDevice(id: "A")
+        #expect(!f.menu.canToggleMenuDevice(id: "A"))
+        f.menu.panelDidClose()
+    }
+    #expect(f.opened.isEmpty && f.closed.isEmpty && f.paused.isEmpty && f.allowed.isEmpty)
+}
+
+@Test @MainActor func menuRowsStayInertWhenHiddenOrPowerChanges() {
+    let f = AudioFixture(); defer { f.clean() }
+    f.devices = [audio("A"), audio("K", supported: false)]
+    for state: Bool? in [false, nil] {
+        f.menu.power = { state }
+        f.menu.panelDidOpen()
+        f.menu.toggleMenuDevice(id: "A")
+        f.menu.panelDidClose()
+    }
+    #expect(f.reads == 0)
+    f.menu.power = { true }
+    for state: Bool? in [false, nil] {
+        f.menu.panelDidOpen()
+        f.authPower = state
+        f.menu.toggleMenuDevice(id: "K")
+        f.menu.toggleMenuDevice(id: "A")
+        #expect(!f.menu.canToggleMenuDevice(id: "A"))
+        f.menu.panelDidClose()
+        f.authPower = true
+        f.menu.toggleMenuDevice(id: "A")
+    }
+    #expect(f.reads == 2 && f.opened.isEmpty && f.closed.isEmpty)
+}
+
+@Test @MainActor func menuOpeningDoesNotScheduleReadsOrTryToConnect() async throws {
+    let f = AudioFixture(); defer { f.clean() }
+    f.devices = [audio("A"), audio("B", connected: true)]
+    f.menu.power = { true }
+    for _ in 0..<30 { f.menu.panelDidOpen() }
+    for _ in 0..<30 { _ = f.menu.canToggleMenuDevice(id: "A") }
+    // Cross the former 350 ms probe deadline.
+    try await Task.sleep(for: .milliseconds(600))
+    #expect(f.inventoryReads == 1 && f.reads == 0)
+    f.menu.panelDidClose()
+    f.menu.updatePower()
+    #expect(f.inventoryReads == 1 && f.opened.isEmpty && f.closed.isEmpty)
+}
+
+/// Exercise the real SwiftUI row with window-local events only. No Bluetooth
+/// framework calls, system-wide events, or visible windows.
+@Test(requiresPanelRendering) @MainActor func bluetoothRowRespondsAtIconNameAndTrailingWhitespace() async throws {
+    _ = NSApplication.shared
+    let f = AudioFixture(); defer { f.clean() }
+    f.menu.power = { true }
+    let name = "Redmi Buds 6 Lite"
+    f.devices = [audio("A", name)]
+    let model = BudsViewModel(monitorConnections: false, noiseShortcutPreferences: .init(defaults: f.keys.defaults),
+                              writeFrame: { _ in Issue.record("Unexpected device command"); return false })
+    let width = Theme.panelWidth, height: CGFloat = 265
+    let view = BluetoothPanelView(controller: f.menu, model: model, onHeight: { _ in })
+        .frame(width: width, height: height, alignment: .topLeading)
+        .defaultAppStorage(f.keys.defaults)
+    let host = NSHostingView(rootView: view)
+    let panel = NSPanel(contentRect: .init(x: 0, y: 0, width: width, height: height),
+                        styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+    panel.contentView = host
+    panel.animationBehavior = .none
+    panel.setFrameOrigin(NSPoint(x: -4000, y: -4000))
+    panel.alphaValue = 0
+    f.menu.panelDidOpen()
+    panel.orderFront(nil)
+    defer { f.menu.panelDidClose(); panel.orderOut(nil) }
+
+    func click(x: CGFloat, expectedRequests: Int) async throws {
+        host.layoutSubtreeIfNeeded()
+        for kind in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            let event = try #require(NSEvent.mouseEvent(with: kind, location: .init(x: x, y: height - 92),
+                modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: panel.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 1))
+            panel.sendEvent(event)
+        }
+        let deadline = ContinuousClock.now + .seconds(1)
+        while f.opened.count + f.closed.count < expectedRequests && ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        try #require(f.opened.count + f.closed.count == expectedRequests)
+    }
+
+    try await click(x: 38, expectedRequests: 1)
+    let first = try #require(f.opens.first)
+    f.devices = [audio("A", name, connected: true)]
+    first.onResult?(true)
+    try await Task.sleep(for: .milliseconds(40))
+    try await click(x: 98, expectedRequests: 2)
+    #expect(f.closed == ["A"])
+    f.devices = [audio("A", name)]
+    f.menu.update()
+    try await Task.sleep(for: .milliseconds(40))
+    try await click(x: width - 26, expectedRequests: 3)
+    #expect(f.opened == ["A", "A"] && f.reads == 3)
+    f.opens.last?.onResult?(true)
 }

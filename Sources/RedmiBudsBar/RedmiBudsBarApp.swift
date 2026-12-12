@@ -10,7 +10,7 @@ private final class PopupPanel: NSPanel {
 }
 
 @MainActor
-final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate {
     private var model: BudsViewModel!
     private var statusItem: NSStatusItem!
     private var panel: PopupPanel?
@@ -289,7 +289,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let panel = PopupPanel(
             contentRect: NSRect(x: 0, y: 0, width: Theme.panelWidth, height: 200),
             styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
-        if mode == .bluetooth { panel.delegate = self }
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = true
@@ -310,34 +309,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             panel = nil
             panelMode = mode
         }
-        if mode == .bluetooth { bluetoothMenu.update() }
+        if mode == .bluetooth { bluetoothMenu.panelDidOpen() }
         let panel = self.panel ?? makePanel()
         self.panel = panel
         syncPanelSize()
         panel.orderFrontRegardless()
         panel.makeKey()
         if mode == .bluetooth {
-            updateBluetoothPanelVisibility(panel)
             // The first layout can happen while the new window is still hidden.
             // Reconcile its latest sample after ordering it on screen.
             schedulePanelResize()
         }
         // No window-frame animation: the panel remains anchored even if state updates on open.
         installMonitors()
-    }
-
-    func windowDidChangeOcclusionState(_ notification: Notification) {
-        guard let window = notification.object as? NSWindow, window === panel else { return }
-        updateBluetoothPanelVisibility(window)
-    }
-
-    private func updateBluetoothPanelVisibility(_ window: NSWindow) {
-        guard panelMode == .bluetooth else { return }
-        if window.isVisible && window.occlusionState.contains(.visible) {
-            bluetoothMenu.panelDidOpen()
-        } else {
-            bluetoothMenu.panelDidClose()
-        }
     }
 
     private func closePanel() {
