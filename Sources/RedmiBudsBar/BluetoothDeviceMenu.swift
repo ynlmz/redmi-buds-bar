@@ -86,6 +86,7 @@ final class BluetoothDeviceMenu {
     }
 
     private func requestPower(_ on: Bool, current: Bool?, completion: ((BluetoothPowerControl.Failure?) -> Void)? = nil) {
+        availability.forgetDisconnect()
         availability.stop()
         powerControl.request(on, current: current,
             permitted: powerShortcutsAvailable && requests.pending == nil,
@@ -142,13 +143,24 @@ final class BluetoothDeviceMenu {
         availability.stop()
     }
 
-    enum RowAction: Equatable { case connect, disconnect }
+    enum RowAction: Equatable {
+        case connect, disconnect, reconnect
+
+        var title: String {
+            switch self {
+            case .connect: tr("Connect")
+            case .disconnect: tr("Disconnect")
+            case .reconnect: tr("Reconnect")
+            }
+        }
+    }
 
     func action(for device: BluetoothMenuDevice) -> RowAction? {
         guard device.supported else { return nil }
         if device.connected { return .disconnect }
         guard panelVisible, powered == true, powerControl.target == nil else { return nil }
-        return availability.responded(device.id) ? .connect : nil
+        if availability.responded(device.id) { return .connect }
+        return availability.canReconnect(device.id) ? .reconnect : nil
     }
 
     private func updateAvailability() {
@@ -169,6 +181,7 @@ final class BluetoothDeviceMenu {
 
     func refreshPairedDevices() {
         let next = pairedEndpoints().map(\.row)
+        availability.reconcileDisconnect(with: next)
         if devices != next { devices = next }
     }
 
@@ -179,6 +192,7 @@ final class BluetoothDeviceMenu {
 
     func updatePower() {
         powered = power?()
+        if powered != true { availability.forgetDisconnect() }
         powerControl.observe(powered)
         updateAvailability()
     }
@@ -200,27 +214,37 @@ final class BluetoothDeviceMenu {
         changeConnection(id: target.id, intent: intent, readPower: { self.readPowerOnce?() }, feedback: feedback)
     }
 
-    func changeConnection(_ request: BluetoothMenuRequests.Request) {
-        // An expired or stale menu click cannot initiate a connection. Global
-        // shortcuts are separate, explicit commands and do not require a menu.
-        if request.connect {
-            guard panelVisible, availability.responded(request.id) else { return }
+    func performMenuAction(_ action: RowAction, id: String) {
+        guard panelVisible else { return }
+        // Validate the exact action on click. A stale Connect must never spend
+        // the one-shot Reconnect allowance, or vice versa.
+        switch action {
+        case .connect: guard availability.responded(id) else { return }
+        case .reconnect: guard availability.canReconnect(id) else { return }
+        case .disconnect: break
         }
-        changeConnection(id: request.id, intent: request.connect ? .connect : .disconnect,
-                         readPower: { self.power?() }, feedback: nil)
+        changeConnection(id: id, intent: action == .disconnect ? .disconnect : .connect,
+                         menuAction: action, readPower: { self.power?() }, feedback: nil)
     }
 
-    private func changeConnection(id: String, intent: DeviceConnectionIntent, readPower: () -> Bool?,
-                                  feedback: ((String) -> Void)?) {
+    private func changeConnection(id: String, intent: DeviceConnectionIntent, menuAction: RowAction? = nil,
+                                  readPower: () -> Bool?, feedback: ((String) -> Void)?) {
         guard requests.pending == nil, powerControl.target == nil else {
             feedback?(tr("Another Bluetooth change is in progress.")); return
         }
-        guard let on = readPower() else { feedback?(tr("Bluetooth status unavailable")); return }
-        guard on else { feedback?(tr("Bluetooth is off")); return }
+        let powerState = readPower()
+        guard powerState == true else {
+            availability.forgetDisconnect()
+            if menuAction != nil { updatePower() }
+            feedback?(powerState == nil ? tr("Bluetooth status unavailable") : tr("Bluetooth is off"))
+            return
+        }
 
         // Resolve the explicitly selected identity from the current paired list, not a
         // remembered name, visible row, or another device of the same model.
-        guard let endpoint = pairedEndpoints().first(where: { $0.row.id == id }), endpoint.row.supported else {
+        let matches = pairedEndpoints().filter { $0.row.id == id }
+        guard matches.count == 1, let endpoint = matches.first, endpoint.row.supported else {
+            if menuAction != nil { update() }
             feedback?(tr("The selected audio device is no longer available.")); return
         }
         let row = endpoint.row
@@ -228,10 +252,12 @@ final class BluetoothDeviceMenu {
         // the previous keypress, or a guessed state.
         let request = BluetoothMenuRequests.Request(id: row.id, connect: intent.desiredConnection(whileConnected: row.connected))
         guard row.connected != request.connect else {
+            if menuAction != nil { update() }
             feedback?(request.connect ? tr("%@ is already connected.", row.name) : tr("%@ is already disconnected.", row.name))
             return
         }
-        guard requests.begin(request, powered: on, supported: row.supported, connected: row.connected) else { return }
+        guard requests.begin(request, powered: true, supported: row.supported, connected: row.connected) else { return }
+        availability.forgetDisconnect()
         availability.stop()
         // A callback from a finished attempt must not clear a newer request to the same device.
         let attempt = UUID()
@@ -279,7 +305,9 @@ final class BluetoothDeviceMenu {
             }
         } else {
             beforeDisconnect?(request.id)
-            complete(endpoint.close() == kIOReturnSuccess)
+            let success = endpoint.close() == kIOReturnSuccess
+            if success && menuAction == .disconnect { availability.rememberDisconnect(request.id) }
+            complete(success)
         }
     }
 

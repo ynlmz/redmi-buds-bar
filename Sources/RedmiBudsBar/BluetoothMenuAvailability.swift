@@ -7,6 +7,22 @@ import Observation
 enum BluetoothNameCheck {
     private static let queue = DispatchQueue(label: "RedmiBudsBar.nameCheck", qos: .userInitiated)
 
+    enum Result { case fresh, inconclusive, unreachable }
+
+    static func result(status: IOReturn, previous: Date?, started: Date, updated: Date?, finished: Date) -> Result {
+        switch status {
+        case kIOReturnSuccess:
+            // Some drivers do not advance the cached timestamp. This does not
+            // prove availability, but it is not a definitive negative either.
+            return fresh(previous: previous, started: started, updated: updated, finished: finished)
+                ? .fresh : .inconclusive
+        case kIOReturnNoDevice, kIOReturnOffline, kIOReturnTimeout, kIOReturnNotResponding:
+            return .unreachable
+        default:
+            return .inconclusive
+        }
+    }
+
     static func fresh(previous: Date?, started: Date, updated: Date?, finished: Date) -> Bool {
         guard let updated else { return false }
         return updated >= started && updated <= finished && updated > (previous ?? .distantPast)
@@ -15,7 +31,7 @@ enum BluetoothNameCheck {
     /// Keep the synchronous framework call off the main actor. Unlike an async
     /// delegate this cannot call a released target after the panel has closed.
     /// Cancelling drops queued work; macOS owns an already-issued name request.
-    static func start(_ id: String, reply: @escaping @MainActor (Bool) -> Void) -> DispatchWorkItem {
+    static func start(_ id: String, reply: @escaping @MainActor (BluetoothNameCheck.Result) -> Void) -> DispatchWorkItem {
         let work = DispatchWorkItem {
             let result = read(id)
             DispatchQueue.main.async { reply(result) }
@@ -24,15 +40,15 @@ enum BluetoothNameCheck {
         return work
     }
 
-    private static func read(_ id: String) -> Bool {
+    private static func read(_ id: String) -> Result {
         guard IOBluetoothHostController.default()?.powerState.rawValue == 1,
               let device = IOBluetoothDevice(addressString: id), device.addressString == id,
-              device.isPaired(), !device.isConnected() else { return false }
+              device.isPaired(), !device.isConnected() else { return .unreachable }
         let previous = device.lastNameUpdate
         let started = Date()
         // 4096 × 0.625 ms = 2.56 seconds. Never open a link or run an inquiry.
-        guard device.remoteNameRequest(nil, withPageTimeout: 0x1000) == kIOReturnSuccess else { return false }
-        return fresh(previous: previous, started: started, updated: device.lastNameUpdate, finished: Date())
+        let status = device.remoteNameRequest(nil, withPageTimeout: 0x1000)
+        return result(status: status, previous: previous, started: started, updated: device.lastNameUpdate, finished: Date())
     }
 }
 
@@ -41,7 +57,7 @@ enum BluetoothNameCheck {
 @MainActor @Observable
 final class BluetoothMenuAvailability {
     typealias Instant = ContinuousClock.Instant
-    typealias Probe = (String, @escaping @MainActor (Bool) -> Void) -> DispatchWorkItem
+    typealias Probe = (String, @escaping @MainActor (BluetoothNameCheck.Result) -> Void) -> DispatchWorkItem
 
     private struct Attempt {
         let id: String
@@ -50,6 +66,14 @@ final class BluetoothMenuAvailability {
         var deadline: Instant { started + .seconds(4) }
     }
 
+    // Last deliberate menu disconnect only. This is a one-shot undo, not
+    // reachability proof. No persistent storage or timer while the menu is hidden.
+    private struct ManualDisconnect {
+        let id: String
+        let expiry: Instant
+        var observedDown = false
+    }
+    private var manual: ManualDisconnect?
     private let probe: Probe
     private let now: () -> Instant
     private var replies: [String: Instant] = [:]
@@ -74,6 +98,35 @@ final class BluetoothMenuAvailability {
         return now() < expiry
     }
 
+    var hasManualDisconnect: Bool {
+        guard let manual else { return false }
+        return now() < manual.expiry
+    }
+
+    func rememberDisconnect(_ id: String) {
+        manual = ManualDisconnect(id: id, expiry: now() + .seconds(60))
+    }
+
+    func forgetDisconnect() { manual = nil }
+
+    func reconcileDisconnect(with devices: [BluetoothMenuDevice]) {
+        guard let manual else { return }
+        let matches = devices.filter { $0.id == manual.id }
+        guard hasManualDisconnect, matches.count == 1, let row = matches.first, row.supported else {
+            forgetDisconnect()
+            return
+        }
+        // closeConnection may succeed before macOS publishes the down edge.
+        // Never mistake that old connected row for a subsequent reconnection.
+        if !row.connected && !manual.observedDown { self.manual?.observedDown = true }
+        if row.connected && manual.observedDown { forgetDisconnect() }
+    }
+
+    func canReconnect(_ id: String) -> Bool {
+        manual?.id == id && manual?.observedDown == true && hasManualDisconnect && targets.contains(id)
+    }
+
+    /// Invalidate all live proofs and work. A user-initiated undo can outlive this panel.
     func stop() {
         timer?.cancel()
         timer = nil
@@ -110,7 +163,7 @@ final class BluetoothMenuAvailability {
     private func schedule() {
         guard let read = nextRead else { return }
         let deadline = current?.deadline ?? read
-        let wake = min(deadline, replies.values.min() ?? deadline)
+        let wake = min(deadline, replies.values.min() ?? deadline, manual?.expiry ?? deadline)
         if nextWake == wake { return }
         timer?.cancel()
         nextWake = wake
@@ -127,13 +180,14 @@ final class BluetoothMenuAvailability {
         timer = nil
         nextWake = nil
         let instant = now()
+        if let manual, instant >= manual.expiry { forgetDisconnect() }
         if replies.values.contains(where: { $0 <= instant }) {
             replies = replies.filter { $0.value > instant }
         }
         if let attempt = current {
             if instant >= attempt.deadline {
                 work?.cancel()
-                finish(attempt, success: false)
+                finish(attempt, result: .unreachable)
             } else { schedule() }
             return
         }
@@ -146,11 +200,11 @@ final class BluetoothMenuAvailability {
         nextRead = attempt.started + .seconds(2)
         lastID = attempt.id
         schedule()
-        let item = probe(attempt.id) { [weak self] success in self?.finish(attempt, success: success) }
+        let item = probe(attempt.id) { [weak self] result in self?.finish(attempt, result: result) }
         if current?.token == attempt.token { work = item }
     }
 
-    private func finish(_ attempt: Attempt, success: Bool) {
+    private func finish(_ attempt: Attempt, result: BluetoothNameCheck.Result) {
         guard current?.token == attempt.token else { return }
         // Re-read pairing and power before accepting even a successful reply.
         refresh?()
@@ -158,7 +212,10 @@ final class BluetoothMenuAvailability {
         current = nil
         work = nil
         let instant = now()
-        if success && instant < attempt.deadline {
+        if manual?.id == attempt.id && (result == .unreachable || instant >= attempt.deadline) {
+            forgetDisconnect()
+        }
+        if result == .fresh && instant < attempt.deadline {
             replies[attempt.id] = instant + .seconds(8)
             misses = 0
         } else {

@@ -27,7 +27,7 @@ private func audio(_ id: String, _ name: String = "Buds", connected: Bool = fals
         let controller = BluetoothDeviceMenu(powerOptIn: { false }, hasPowerHelper: { false },
             runPower: { _ in Issue.record("Device shortcut must never change power"); return false },
             defaults: keys.defaults, connectionTimeout: timeout,
-            availability: .init(now: { [unowned self] in menuNow }, probe: { _, reply in reply(true); return DispatchWorkItem {} }),
+            availability: .init(now: { [unowned self] in menuNow }, probe: { _, reply in reply(.fresh); return DispatchWorkItem {} }),
             pairedEndpoints: { [unowned self] in
                 inventoryReads += 1
                 return devices.map { row in PairedAudioEndpoint(row: row, open: { [unowned self] receiver in
@@ -184,13 +184,13 @@ private func audio(_ id: String, _ name: String = "Buds", connected: Bool = fals
     f.menu.panelDidOpen()
     f.menuNow += .milliseconds(350)
     f.menu.availability.wakeIfDue()
-    f.menu.changeConnection(.init(id: a.id, connect: true))
+    f.menu.performMenuAction(.connect, id: a.id)
     f.press(.disconnectDevice)
     #expect(f.opened == ["A"] && f.closed.isEmpty && f.reads == 0)
     #expect(f.notices.last == tr("Another Bluetooth change is in progress."))
     f.opens[0].onResult?(false)
     f.press(.connectDevice)
-    f.menu.changeConnection(.init(id: b.id, connect: false))
+    f.menu.performMenuAction(.disconnect, id: b.id)
     #expect(f.opened == ["A","A"] && f.closed.isEmpty)
     f.opens[1].onResult?(false)
     f.menu.powerControl.request(false, current: true, permitted: true, run: { _ in false }, readOnce: { true })
@@ -339,7 +339,7 @@ func deadlineRecognizesConfirmedLinkWithoutOpeningTwice() async throws {
     f.menu.panelDidOpen()
     f.menuNow += .milliseconds(350)
     f.menu.availability.wakeIfDue()
-    f.menu.changeConnection(.init(id: other.id, connect: true))
+    f.menu.performMenuAction(.connect, id: other.id)
     f.press(.toggleDevice)
     #expect(f.closed.isEmpty && f.notices.last == tr("Another Bluetooth change is in progress."))
     let open = try #require(f.opens.first)

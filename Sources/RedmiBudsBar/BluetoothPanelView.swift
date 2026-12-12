@@ -94,9 +94,9 @@ struct BluetoothPanelView: View {
             if pending?.id == device.id {
                 ProgressView().controlSize(.small).accessibilityLabel(tr("Changing Bluetooth connection…"))
             } else if let action = controller.action(for: device) {
-                let title = action == .connect ? tr("Connect") : tr("Disconnect")
+                let title = action.title
                 Button(title) {
-                    controller.changeConnection(.init(id: device.id, connect: action == .connect))
+                    controller.performMenuAction(action, id: device.id)
                 }
                 .controlSize(.small)
                 .disabled(controller.powered != true || pending != nil || controller.powerControl.target != nil)

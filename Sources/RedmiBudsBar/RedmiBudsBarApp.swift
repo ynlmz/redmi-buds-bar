@@ -68,8 +68,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         bluetoothStatus.didChange = { [weak self] in
             guard let self else { return }
             self.updateStatusItem()
-            self.bluetoothMenu.updatePower()
-            if self.panelMode == .bluetooth, self.panel?.isVisible == true { self.bluetoothMenu.update() }
+            // Follow system link events across panel closes only while undo is
+            // possible. Hidden panels never schedule availability checks.
+            if self.bluetoothMenu.availability.hasManualDisconnect ||
+                (self.panelMode == .bluetooth && self.panel?.isVisible == true) {
+                self.bluetoothMenu.update()
+            } else {
+                self.bluetoothMenu.updatePower()
+            }
         }
         shortcuts.onPress = { [weak self] action in
             guard let self else { return }
