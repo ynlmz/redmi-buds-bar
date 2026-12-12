@@ -41,15 +41,25 @@ import Testing
     #expect(power.failure == .helper)
 }
 
-@Test @MainActor func boundedPowerFallbackNeedsActualStateAndReadsOnlyOnce() async {
+@Test(.timeLimit(.minutes(1))) @MainActor
+func boundedPowerFallbackNeedsActualStateAndReadsOnlyOnce() async throws {
     let control = BluetoothPowerControl()
     var reads = 0
-    control.request(true, current: false, permitted: true, run: { _ in true },
-                    readOnce: { reads += 1; return false }, timeout: .milliseconds(10))
-    await waitUntil { control.target == nil }
-    #expect(control.failure == .notConfirmed && reads == 1)
-    control.request(true, current: false, permitted: true, run: { _ in true },
-                    readOnce: { reads += 1; return true }, timeout: .milliseconds(10))
-    await waitUntil { control.target == nil }
-    #expect(control.failure == nil && reads == 2)
+
+    // A busy main actor (e.g. concurrent panel rendering) can outlast a polling
+    // deadline. Wait for each real completion before issuing the next request.
+    for expected in [false, true] {
+        let (completed, signal) = AsyncStream<Int>.makeStream()
+        var iterator = completed.makeAsyncIterator()
+        control.request(true, current: false, permitted: true, run: { _ in true },
+                        readOnce: { reads += 1; return expected }, timeout: .milliseconds(10)) { _ in
+            signal.yield(reads)
+            signal.finish()
+        }
+        let count = await iterator.next()
+        try #require(count == (expected ? 2 : 1))
+        #expect(control.target == nil)
+        #expect(control.failure == (expected ? nil : .notConfirmed))
+    }
+    #expect(reads == 2)
 }
