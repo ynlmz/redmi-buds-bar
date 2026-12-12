@@ -40,7 +40,7 @@ import Testing
     let keys = [
         "Bluetooth power control", "Bluetooth power control (experimental)",
         "About Bluetooth power control",
-        "Choose Bluetooth under Menu bar icon, then right-click the Bluetooth icon to open its panel.",
+        "Use keyboard shortcuts to control Bluetooth, or choose the Bluetooth menu bar icon and right-click it to open its panel.",
         "Power controls require blueutil to be installed. Turning Bluetooth off disconnects all Bluetooth devices.",
         "The Bluetooth Settings link is always available.",
     ]

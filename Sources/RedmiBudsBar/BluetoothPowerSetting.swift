@@ -30,7 +30,7 @@ struct BluetoothPowerHelp: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(tr("Bluetooth power control (experimental)")).font(.headline)
-            Text(tr("Choose Bluetooth under Menu bar icon, then right-click the Bluetooth icon to open its panel."))
+            Text(tr("Use keyboard shortcuts to control Bluetooth, or choose the Bluetooth menu bar icon and right-click it to open its panel."))
             Text(tr("Power controls require blueutil to be installed. Turning Bluetooth off disconnects all Bluetooth devices."))
             Text(tr("The Bluetooth Settings link is always available."))
         }

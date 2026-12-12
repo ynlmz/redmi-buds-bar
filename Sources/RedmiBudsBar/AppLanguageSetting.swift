@@ -13,31 +13,9 @@ struct AppLanguageSetting: View {
     }
 
     var body: some View {
-        let title = tr("App language")
-        HStack(spacing: 10) {
-            Text(title)
-                .font(.callout)
-                .accessibilityHidden(true)
-            Spacer(minLength: 4)
-            Menu {
-                Picker(title, selection: $localizer.choice) {
-                    ForEach(Localizer.Choice.allCases, id: \.self) { choice in
-                        Text(verbatim: choice.title).tag(choice)
-                    }
-                }
-                .labelsHidden()
-                .pickerStyle(.inline)
-            } label: {
-                Text(verbatim: displayedLanguage)
-                    .lineLimit(1)
-            }
-            .menuStyle(.borderedButton)
-            .controlSize(.small)
-            .fixedSize(horizontal: true, vertical: false)
-            .accessibilityLabel(Text(title))
-            .accessibilityValue(Text(verbatim: displayedLanguage))
-            .accessibilityIdentifier("app-language")
-        }
+        SettingsMenuRow(title: tr("App language"), value: displayedLanguage,
+                        identifier: "app-language", options: Localizer.Choice.allCases,
+                        label: \.title, selection: $localizer.choice)
     }
 }
 

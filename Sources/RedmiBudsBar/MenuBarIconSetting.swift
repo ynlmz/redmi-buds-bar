@@ -17,30 +17,23 @@ enum MenuBarIconStyle: String, CaseIterable {
 }
 
 struct MenuBarIconSetting: View {
-    @AppStorage(MenuBarIconStyle.defaultsKey) private var style = MenuBarIconStyle.earbuds
+    @Binding var style: MenuBarIconStyle
+    let appearance: BluetoothIconAppearance
+    let openAppearance: () -> Void
 
     var body: some View {
-        let title = tr("Menu bar icon")
-        HStack(spacing: 10) {
-            Text(title).font(.callout).accessibilityHidden(true)
-            Spacer(minLength: 4)
-            Menu {
-                Picker(title, selection: $style) {
-                    ForEach(MenuBarIconStyle.allCases, id: \.self) { item in
-                        Text(verbatim: item.title).tag(item)
-                    }
-                }
-                .labelsHidden()
-                .pickerStyle(.inline)
-            } label: {
-                Text(verbatim: style.title)
-            }
-            .menuStyle(.borderedButton)
-            .controlSize(.small)
-            .fixedSize(horizontal: true, vertical: false)
-            .accessibilityLabel(Text(title))
-            .accessibilityValue(Text(verbatim: style.title))
-            .accessibilityIdentifier("menu-bar-icon-style")
+        SettingsMenuRow(title: tr("Menu bar icon"), value: style.title,
+                        identifier: "menu-bar-icon-style", options: MenuBarIconStyle.allCases,
+                        label: \.title, selection: $style, shortTitle: tr("Icon"))
+        if style == .bluetooth {
+            SettingsDestination(title: tr("Appearance"), symbol: "paintbrush.pointed",
+                                summary: appearanceSummary,
+                                identifier: "bluetooth-icon-appearance", open: openAppearance)
         }
+    }
+
+    private var appearanceSummary: String {
+        if appearance.size == .system { return appearance.style.title }
+        return "\(appearance.style.title) · \(appearance.size.title)"
     }
 }

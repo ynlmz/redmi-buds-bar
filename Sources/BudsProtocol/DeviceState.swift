@@ -1,5 +1,6 @@
 /// Aggregated, UI-facing state derived from protocol events. Battery reports replace the previous values
-/// (a missing level means "not reported"); other unknown values never overwrite known ones.
+/// (a missing level means "not reported"). An explicit unknown active mode also
+/// clears its readback so controls never use stale state to issue a command.
 public struct DeviceState: Equatable, Sendable {
     public var name: String?
     public var firmware: String?
@@ -39,13 +40,13 @@ public struct DeviceState: Equatable, Sendable {
             hardware = info.hardware ?? hardware
             battery = info.battery
         case .runInfo(let info):
-            if let mode = info.noiseMode { noiseMode = mode }
+            if info.hasNoiseModeReport { noiseMode = info.noiseMode }
             if let enabled = info.wearingDetectionEnabled { wearingDetection = enabled }
         case .status(let updates):
             for update in updates {
                 switch update {
                 case .battery(let status): battery = status
-                case .noiseMode(let mode): if useNotifiedMode, let mode { noiseMode = mode }
+                case .noiseMode(let mode): if useNotifiedMode { noiseMode = mode }
                 case .unknown: break
                 }
             }
@@ -68,8 +69,8 @@ public struct DeviceState: Equatable, Sendable {
         case .noiseCancellingStrength(let value): if let value { noiseCancellingStrength = value }
         case .transparencyStrength(let value): if let value { transparencyStrength = value }
         case .noiseModeChanged(let mode, let strength):
-            guard let mode else { return }
             if useNotifiedMode { noiseMode = mode }
+            guard let mode else { return }
             switch mode {
             case .noiseCancelling: noiseCancellingStrength = NoiseCancellingStrength(rawValue: strength) ?? noiseCancellingStrength
             case .transparency: transparencyStrength = TransparencyStrength(rawValue: strength) ?? transparencyStrength

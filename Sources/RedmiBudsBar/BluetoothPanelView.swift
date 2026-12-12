@@ -77,7 +77,25 @@ struct BluetoothPanelView: View {
         }
     }
 
-    private func row(_ device: BluetoothMenuDevice) -> some View {
+    @ViewBuilder private func row(_ device: BluetoothMenuDevice) -> some View {
+        if device.supported {
+            let changing = controller.requests.pending?.id == device.id
+            Button {
+                controller.toggleMenuDevice(id: device.id)
+            } label: {
+                rowContent(device).contentShape(Rectangle())
+            }
+            .buttonStyle(BluetoothRowStyle())
+            .disabled(!controller.canToggleMenuDevice(id: device.id))
+            .accessibilityLabel(Text(device.name))
+            .accessibilityValue(Text(changing ? tr("Changing Bluetooth connection…") : detail(device)))
+            .accessibilityHint(Text(device.connected ? tr("Disconnect") : tr("Connect")))
+        } else {
+            rowContent(device)
+        }
+    }
+
+    private func rowContent(_ device: BluetoothMenuDevice) -> some View {
         let isBuds = BudsModel.isRedmiBuds(name: device.name)
         let pending = controller.requests.pending
         return HStack(spacing: 9) {
@@ -93,13 +111,6 @@ struct BluetoothPanelView: View {
             Spacer(minLength: 3)
             if pending?.id == device.id {
                 ProgressView().controlSize(.small).accessibilityLabel(tr("Changing Bluetooth connection…"))
-            } else if device.supported {
-                Button(device.connected ? tr("Disconnect") : tr("Connect")) {
-                    controller.changeConnection(.init(id: device.id, connect: !device.connected))
-                }
-                .controlSize(.small)
-                .disabled(controller.powered != true || pending != nil || controller.powerControl.target != nil)
-                .accessibilityLabel(tr("%@ %@", device.connected ? tr("Disconnect") : tr("Connect"), device.name))
             }
         }.padding(.horizontal, 9).padding(.vertical, 7)
     }
@@ -114,6 +125,21 @@ struct BluetoothPanelView: View {
     }
 }
 
+private struct BluetoothRowStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var enabled
+    @State private var hovered = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .background {
+                if enabled && (hovered || configuration.isPressed) {
+                    RoundedRectangle(cornerRadius: 8)
+                        .fill(.primary.opacity(configuration.isPressed ? 0.13 : 0.07))
+                }
+            }
+            .onHover { hovered = $0 }
+    }
+}
 
 /// Read the ideal content height inside the scroll viewport, independent of the
 /// host's current size. The footer stays reachable even on very short screens.

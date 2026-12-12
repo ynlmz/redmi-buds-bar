@@ -31,28 +31,9 @@ struct MenuBarBatterySetting: View {
     @AppStorage(MenuBarBatteryStyle.defaultsKey) private var style = MenuBarBatteryStyle.current
 
     var body: some View {
-        let title = tr("Menu bar battery")
-        HStack(spacing: 10) {
-            Text(title).font(.callout).accessibilityHidden(true)
-            Spacer(minLength: 4)
-            Menu {
-                Picker(title, selection: $style) {
-                    ForEach(MenuBarBatteryStyle.allCases, id: \.self) { item in
-                        Text(verbatim: item.title).tag(item)
-                    }
-                }
-                .labelsHidden()
-                .pickerStyle(.inline)
-            } label: {
-                Text(verbatim: style.title)
-            }
-            .menuStyle(.borderedButton)
-            .controlSize(.small)
-            .fixedSize(horizontal: true, vertical: false)
-            .accessibilityLabel(Text(title))
-            .accessibilityValue(Text(verbatim: style.title))
-            .accessibilityIdentifier("menu-bar-battery-style")
+        SettingsMenuRow(title: tr("Menu bar battery"), value: style.title,
+                        identifier: "menu-bar-battery-style", options: MenuBarBatteryStyle.allCases,
+                        label: \.title, selection: $style, shortTitle: tr("Battery"))
             .help(tr("Shows the lower earbud charge."))
-        }
     }
 }

@@ -69,21 +69,27 @@ public enum StatusUpdate: Equatable, Sendable {
 
 /// Entries of the `GET_DEVICE_RUN_INFO` response.
 public struct RunInfo: Equatable, Sendable {
-    public var noiseMode: AmbientSoundMode?
+    /// A partial run-info message can omit the mode. A message that includes an
+    /// unknown value instead invalidates the active-mode readback.
+    public private(set) var hasNoiseModeReport = false
+    public var noiseMode: AmbientSoundMode? {
+        didSet { hasNoiseModeReport = true }
+    }
     public var wearingDetectionEnabled: Bool?
 
     public init(noiseMode: AmbientSoundMode? = nil, wearingDetectionEnabled: Bool? = nil) {
         self.noiseMode = noiseMode
+        self.hasNoiseModeReport = noiseMode != nil
         self.wearingDetectionEnabled = wearingDetectionEnabled
     }
 
     public static func parse(_ payload: [UInt8]) -> RunInfo {
         var info = RunInfo()
         for (index, data) in parseTLV(payload) {
-            guard let value = data.first else { continue }
             switch index {
-            case 0x09: info.noiseMode = AmbientSoundMode(rawValue: value)
-            case 0x0A: info.wearingDetectionEnabled = value == 0x00 // inverted flag on the wire
+            case 0x09: info.noiseMode = data.first.flatMap(AmbientSoundMode.init(rawValue:))
+            case 0x0A:
+                if let value = data.first { info.wearingDetectionEnabled = value == 0x00 } // inverted flag on the wire
             default: break
             }
         }

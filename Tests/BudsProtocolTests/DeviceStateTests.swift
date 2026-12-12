@@ -72,6 +72,25 @@ final class DeviceStateTests: XCTestCase {
         }
     }
 
+    func testPartialRunInfoPreservesKnownModeButUnknownActiveModeInvalidatesIt() {
+        var state = DeviceState()
+        state.apply(.runInfo(RunInfo(noiseMode: .transparency)), model: .buds6Lite)
+        state.apply(.runInfo(RunInfo.parse([2, 10, 0])), model: .buds6Lite)
+        XCTAssertEqual(state.noiseMode, .transparency)
+        let unknown = RunInfo.parse([2, 9, 0xff])
+        XCTAssertTrue(unknown.hasNoiseModeReport)
+        state.apply(.runInfo(unknown), model: .buds6Lite)
+        XCTAssertNil(state.noiseMode)
+
+        state.apply(.status([.noiseMode(.noiseCancelling)]))
+        XCTAssertEqual(state.noiseMode, .noiseCancelling)
+        state.apply(.status([.noiseMode(nil)]), model: .buds6Lite)
+        state.apply(.config([.noiseModeChanged(mode: nil, strength: 0)]), model: .buds6Lite)
+        XCTAssertEqual(state.noiseMode, .noiseCancelling) // those aren't authoritative on the Lite
+        state.apply(.config([.noiseModeChanged(mode: nil, strength: 0)]))
+        XCTAssertNil(state.noiseMode)
+    }
+
     func testRunInfoPopulatesWearingDetection() {
         var state = DeviceState()
         state.apply(.runInfo(RunInfo(noiseMode: .transparency, wearingDetectionEnabled: true)))

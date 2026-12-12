@@ -28,7 +28,7 @@ private func state(_ observed: Bool?, available: Bool = true, optedIn: Bool = tr
     let on = state(true)
     var requests = [Bool]()
     let run: (Bool) async -> Bool = { requests.append($0); return true }
-    let target = try #require(on.request(for: false))
+    let target = try #require(on.request(for: false) as Bool?)
     power.request(target, current: on.observed, permitted: true, run: run, readOnce: { nil })
     power.request(target, current: on.observed, permitted: true, run: run, readOnce: { nil })
     #expect(power.target == false && on.observed == true)

@@ -27,13 +27,29 @@ enum PanelTab: String, CaseIterable {
     }
 }
 
+enum BudsPanelPage: Equatable {
+    case controls, settings, shortcuts, appearance
+
+    var back: Self {
+        switch self {
+        case .controls, .settings: .controls
+        case .shortcuts, .appearance: .settings
+        }
+    }
+}
+
 /// Reports content height independently of the window's scroll viewport.
 struct PanelView: View {
     let model: BudsViewModel
-    let noiseShortcut: NoiseModeShortcut
+    let shortcuts: GlobalShortcuts
+    let deviceMenu: BluetoothDeviceMenu
+    let bluetoothAppearance: BluetoothIconAppearanceStore
     let onContentHeightChange: (CGFloat) -> Void
     @AppStorage("selectedPanelTab") private var storedTab = PanelTab.noise.rawValue
-    @ViewState private var showSettings = false
+    @ViewState private var page = BudsPanelPage.controls
+    @AppStorage(Blueutil.preferenceKey) private var powerEnabled = false
+    @AppStorage(MenuBarIconStyle.defaultsKey) private var iconStyle = MenuBarIconStyle.earbuds
+    @AppStorage(MenuBarBatteryStyle.defaultsKey) private var batteryStyle = MenuBarBatteryStyle.current
     private let localizer = Localizer.shared
 
     private var availableTabs: [PanelTab] {
@@ -62,13 +78,28 @@ struct PanelView: View {
         .scrollBounceBehavior(.basedOnSize)
         .frame(width: Theme.panelWidth)
         .environment(\.locale, localizer.locale)
+        .onChange(of: iconStyle) { _, newStyle in
+            if newStyle != .bluetooth, page == .appearance { page = .settings }
+        }
     }
 
     private var content: some View {
         VStack(spacing: 12) {
-            HeaderView(model: model, showSettings: $showSettings)
-            if showSettings {
-                SettingsCard(model: model, noiseShortcut: noiseShortcut)
+            HeaderView(model: model, page: $page)
+            if page == .shortcuts {
+                ShortcutsSettings(
+                    shortcuts: shortcuts, powerEnabled: powerEnabled,
+                    helperAvailable: powerEnabled && Blueutil.executable() != nil,
+                    noiseCycleSetting: NoiseShortcutCycleSetting(preferences: model.noiseShortcutPreferences,
+                                                                 supportedModes: model.noiseShortcutSupportedModes),
+                    deviceShortcuts: DeviceShortcutsCard(menu: deviceMenu, shortcuts: shortcuts)
+                )
+            } else if page == .appearance && iconStyle == .bluetooth {
+                BluetoothAppearanceSettings(store: bluetoothAppearance, batteryStyle: batteryStyle)
+            } else if page == .settings || page == .appearance {
+                SettingsPage(model: model, iconStyle: $iconStyle, appearance: bluetoothAppearance.value,
+                             configuredShortcuts: shortcuts.configuredCount,
+                             openShortcuts: { page = .shortcuts }, openAppearance: { page = .appearance })
             } else if model.connection == .connected {
                 if let error = model.commandError {
                     Text(verbatim: error).font(.caption).foregroundStyle(.secondary)
@@ -144,7 +175,7 @@ struct TabBar: View {
 
 struct HeaderView: View {
     let model: BudsViewModel
-    @Binding var showSettings: Bool
+    @Binding var page: BudsPanelPage
 
     private var dotColor: Color {
         switch model.connection {
@@ -179,12 +210,12 @@ struct HeaderView: View {
                 }
             }
             Spacer()
-            if model.connection == .connected && !showSettings {
+            if model.connection == .connected && page == .controls {
                 action(tr("Refresh"), symbol: "arrow.clockwise") { model.refresh() }
             }
-            action(showSettings ? tr("Back") : tr("Settings"),
-                   symbol: showSettings ? "chevron.backward" : "gearshape") {
-                showSettings.toggle()
+            action(page == .controls ? tr("Settings") : tr("Back"),
+                   symbol: page == .controls ? "gearshape" : "chevron.backward") {
+                page = page == .controls ? .settings : page.back
             }
         }
         .padding(.horizontal, 2)
@@ -445,53 +476,6 @@ struct GesturesCard: View {
             .labelsHidden()
             .pickerStyle(.menu)
             .frame(maxWidth: .infinity, alignment: .leading)
-        }
-    }
-}
-
-struct SettingsCard: View {
-    let model: BudsViewModel
-    let noiseShortcut: NoiseModeShortcut
-    @AppStorage(MenuBarIconStyle.defaultsKey) private var iconStyle = MenuBarIconStyle.earbuds
-    @AppStorage(BudsViewModel.lowBatteryDefaultsKey) private var lowBattery = true
-    @ViewState private var launchAtLogin = LaunchAtLogin.isEnabled
-
-    var body: some View {
-        Card(title: tr("Settings")) {
-            if model.pairedDevices.count > 1 {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(tr("Device")).font(.callout)
-                    Picker(tr("Device"), selection: Binding(
-                        get: { model.selectedDeviceID ?? "" }, set: { model.selectDevice($0) }
-                    )) {
-                        ForEach(model.pairedDevices, id: \.id) { Text(verbatim: $0.name).tag($0.id) }
-                    }
-                    .labelsHidden()
-                    .pickerStyle(.menu)
-                }
-            }
-            AppLanguageSetting(localizer: .shared)
-            MenuBarIconSetting()
-            MenuBarBatterySetting()
-            if iconStyle == .bluetooth {
-                BluetoothPowerSetting()
-            }
-            SettingToggle(title: tr("Low battery notification (below 15%)"), isOn: lowBattery) { lowBattery = $0 }
-            SettingToggle(title: tr("Launch at login"), isOn: launchAtLogin) { newValue in
-                LaunchAtLogin.setEnabled(newValue)
-                launchAtLogin = LaunchAtLogin.isEnabled
-            }
-            if model.connection == .connected && !model.budsModel.isTestedOnHardware
-                && model.budsModel.id != .buds6Lite {
-                Text(tr("Support for this model has not been tested on hardware."))
-                    .font(.caption).foregroundStyle(.secondary)
-            }
-            NoiseModeShortcutSetting(shortcut: noiseShortcut)
-            Divider()
-            Button { NSApplication.shared.terminate(nil) } label: {
-                Label(tr("Quit"), systemImage: "power")
-            }
-            .keyboardShortcut("q")
         }
     }
 }
