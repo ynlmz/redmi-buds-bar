@@ -2,7 +2,7 @@ import Foundation
 import IOBluetooth
 import Observation
 
-/// An explicit, targeted remote-name read. Paired, recently seen, and a cached
+/// A targeted remote-name read. Paired, recently seen, and a cached
 /// name are NOT evidence of a current response. A reply is not audio readiness.
 enum BluetoothNameCheck {
     private static let queue = DispatchQueue(label: "RedmiBudsBar.nameCheck", qos: .userInitiated)
@@ -25,7 +25,8 @@ enum BluetoothNameCheck {
     }
 
     private static func read(_ id: String) -> Bool {
-        guard let device = IOBluetoothDevice(addressString: id), device.addressString == id,
+        guard IOBluetoothHostController.default()?.powerState.rawValue == 1,
+              let device = IOBluetoothDevice(addressString: id), device.addressString == id,
               device.isPaired(), !device.isConnected() else { return false }
         let previous = device.lastNameUpdate
         let started = Date()
@@ -35,88 +36,140 @@ enum BluetoothNameCheck {
     }
 }
 
-/// One user-selected device, one check, one short-lived reply per panel.
-/// No discovery task, repeating timer, or persistent reachability cache.
+/// One timer per visible Bluetooth menu. No scanning and no persistent cache.
+/// The timer wakes for the next eligible read, current deadline, or proof expiry.
 @MainActor @Observable
 final class BluetoothMenuAvailability {
+    typealias Instant = ContinuousClock.Instant
     typealias Probe = (String, @escaping @MainActor (Bool) -> Void) -> DispatchWorkItem
-    enum State: Equatable { case unknown, checking, unconfirmed, responded }
+
+    private struct Attempt {
+        let id: String
+        let token = UUID()
+        let started: Instant
+        var deadline: Instant { started + .seconds(4) }
+    }
 
     private let probe: Probe
-    private let now: () -> ContinuousClock.Instant
-    private let timeout: Duration
-    private let lifetime: Duration
+    private let now: () -> Instant
+    private var replies: [String: Instant] = [:]
+    private var targets: [String] = []
+    private var refresh: (() -> Void)?
     private var work: DispatchWorkItem?
     private var timer: Task<Void, Never>?
-    private var attempt: UUID?
-    private var limit: ContinuousClock.Instant?
-    private(set) var id: String?
-    private var state: State = .unknown
-    var checking: Bool { state == .checking }
+    private var current: Attempt?
+    private var lastID: String?
+    private var misses = 0
+    private var nextRead: Instant?
+    private(set) var nextWake: Instant?
 
-    init(timeout: Duration = .seconds(4), lifetime: Duration = .seconds(8),
-         now: @escaping () -> ContinuousClock.Instant = { .now },
-         probe: @escaping Probe = BluetoothNameCheck.start) {
-        self.timeout = timeout
-        self.lifetime = lifetime
+    init(now: @escaping () -> Instant = { .now }, probe: @escaping Probe = BluetoothNameCheck.start) {
         self.now = now
         self.probe = probe
     }
 
-    func status(_ id: String) -> State {
-        guard self.id == id else { return .unknown }
+    func responded(_ id: String) -> Bool {
+        guard let expiry = replies[id] else { return false }
         // Even if a timer is delayed (e.g. sleep), never accept a stale click.
-        if let limit, now() >= limit { return checking ? .unconfirmed : .unknown }
-        return state
+        return now() < expiry
     }
 
-    func reset() {
-        attempt = nil
+    func stop() {
         timer?.cancel()
         timer = nil
+        nextWake = nil
+        nextRead = nil
+        current = nil
         work?.cancel()
         work = nil
-        limit = nil
-        id = nil
-        state = .unknown
+        refresh = nil
+        targets = []
+        lastID = nil
+        replies.removeAll()
+        misses = 0
     }
 
-    func check(_ id: String, refresh: @escaping @MainActor () -> Void) {
-        guard !checking else { return }
-        reset()
-        self.id = id
-        state = .checking
-        let token = UUID()
-        attempt = token
-        expire(after: timeout, token: token)
-        let item = probe(id) { [weak self] success in
-            guard let self, self.attempt == token, self.checking else { return }
-            // The paired inventory can change without a link notification.
-            refresh()
-            guard self.attempt == token else { return }
-            let valid = success && self.status(id) == .checking
-            self.work = nil
-            self.timer?.cancel()
-            self.limit = nil
-            self.state = valid ? .responded : .unconfirmed
-            if valid { self.expire(after: self.lifetime, token: token) }
+    func observe(_ ids: [String], refresh: @escaping () -> Void) {
+        guard targets != ids else { return }
+        guard !ids.isEmpty else { stop(); return }
+        targets = ids
+        self.refresh = refresh
+        replies = replies.filter { ids.contains($0.key) }
+        misses = 0
+        if let attempt = current, !ids.contains(attempt.id) {
+            current = nil
+            work?.cancel()
+            work = nil
         }
-        if checking { work = item }
+        // Debounce quick glances. Repeated UI updates with the same targets do
+        // not move the deadline or produce new reads.
+        if nextRead == nil { nextRead = now() + .milliseconds(350) }
+        schedule()
     }
 
-    private func expire(after delay: Duration, token: UUID) {
-        let end = now().advanced(by: delay)
-        limit = end
+    private func schedule() {
+        guard let read = nextRead else { return }
+        let deadline = current?.deadline ?? read
+        let wake = min(deadline, replies.values.min() ?? deadline)
+        if nextWake == wake { return }
+        timer?.cancel()
+        nextWake = wake
         timer = Task { [weak self] in
-            do { try await Task.sleep(until: end, clock: .continuous) } catch { return }
-            guard let self, self.attempt == token else { return }
-            if self.checking {
-                self.work?.cancel()
-                self.work = nil
-                self.state = .unconfirmed
-            } else {
-                self.reset()
-            }
+            do { try await Task.sleep(until: wake, clock: .continuous) } catch { return }
+            guard !Task.isCancelled else { return }
+            self?.wakeIfDue()
         }
+    }
+
+    func wakeIfDue() {
+        guard let wake = nextWake, now() >= wake else { return }
+        timer?.cancel()
+        timer = nil
+        nextWake = nil
+        let instant = now()
+        if replies.values.contains(where: { $0 <= instant }) {
+            replies = replies.filter { $0.value > instant }
+        }
+        if let attempt = current {
+            if instant >= attempt.deadline {
+                work?.cancel()
+                finish(attempt, success: false)
+            } else { schedule() }
+            return
+        }
+        guard let read = nextRead, instant >= read else { schedule(); return }
+        refresh?()
+        guard !targets.isEmpty else { return }
+        let index = lastID.flatMap { targets.firstIndex(of: $0) }.map { ($0 + 1) % targets.count } ?? 0
+        let attempt = Attempt(id: targets[index], started: now())
+        current = attempt
+        nextRead = attempt.started + .seconds(2)
+        lastID = attempt.id
+        schedule()
+        let item = probe(attempt.id) { [weak self] success in self?.finish(attempt, success: success) }
+        if current?.token == attempt.token { work = item }
+    }
+
+    private func finish(_ attempt: Attempt, success: Bool) {
+        guard current?.token == attempt.token else { return }
+        // Re-read pairing and power before accepting even a successful reply.
+        refresh?()
+        guard current?.token == attempt.token else { return }
+        current = nil
+        work = nil
+        let instant = now()
+        if success && instant < attempt.deadline {
+            replies[attempt.id] = instant + .seconds(8)
+            misses = 0
+        } else {
+            replies[attempt.id] = nil
+            misses += 1
+        }
+        // One outstanding request. Budget ~6s per round (15s after three
+        // completely unanswered rounds) and never start more than one per 2s.
+        let round = misses >= 3 * targets.count ? 15_000 : 6_000
+        let spacing = Duration.milliseconds(max(2_000, round / targets.count))
+        nextRead = max(instant + .milliseconds(350), attempt.started + spacing)
+        schedule()
     }
 }

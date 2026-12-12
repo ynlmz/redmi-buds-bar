@@ -94,24 +94,13 @@ struct BluetoothPanelView: View {
             if pending?.id == device.id {
                 ProgressView().controlSize(.small).accessibilityLabel(tr("Changing Bluetooth connection…"))
             } else if let action = controller.action(for: device) {
-                switch action {
-                case .checking:
-                    ProgressView().controlSize(.small).accessibilityLabel(tr("Checking %@…", device.name))
-                case .check:
-                    Button(tr("Check")) { controller.checkAvailability(id: device.id) }
-                        .controlSize(.small)
-                        .disabled(controller.availability.checking || pending != nil)
-                        .help(tr("Check whether this device responds without connecting."))
-                        .accessibilityLabel(tr("Check availability of %@", device.name))
-                case .connect, .disconnect:
-                    let title = action == .connect ? tr("Connect") : tr("Disconnect")
-                    Button(title) {
-                        controller.changeConnection(.init(id: device.id, connect: action == .connect))
-                    }
-                    .controlSize(.small)
-                    .disabled(controller.powered != true || pending != nil || controller.powerControl.target != nil)
-                    .accessibilityLabel(tr("%@ %@", title, device.name))
+                let title = action == .connect ? tr("Connect") : tr("Disconnect")
+                Button(title) {
+                    controller.changeConnection(.init(id: device.id, connect: action == .connect))
                 }
+                .controlSize(.small)
+                .disabled(controller.powered != true || pending != nil || controller.powerControl.target != nil)
+                .accessibilityLabel(tr("%@ %@", title, device.name))
             }
         }.padding(.horizontal, 9).padding(.vertical, 7)
     }
@@ -123,12 +112,7 @@ struct BluetoothPanelView: View {
             return tr("L %d%%  ·  R %d%%", left, right)
         }
         if device.connected { return tr("Connected") }
-        switch controller.availability.status(device.id) {
-        case .unknown: return tr("Not connected")
-        case .checking: return tr("Checking availability…")
-        case .unconfirmed: return tr("No response confirmed")
-        case .responded: return tr("Just responded")
-        }
+        return controller.availability.responded(device.id) ? tr("Just responded") : tr("Not connected")
     }
 }
 

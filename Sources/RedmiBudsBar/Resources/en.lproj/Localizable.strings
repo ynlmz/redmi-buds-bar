@@ -309,10 +309,4 @@
 "Icon" = "Icon";
 "Appearance" = "Appearance";
 
-"Check" = "Check";
-"Checking %@…" = "Checking %@…";
-"Check availability of %@" = "Check availability of %@";
-"Check whether this device responds without connecting." = "Check whether this device responds without connecting.";
-"Checking availability…" = "Checking availability…";
-"No response confirmed" = "No response confirmed";
 "Just responded" = "Just responded";

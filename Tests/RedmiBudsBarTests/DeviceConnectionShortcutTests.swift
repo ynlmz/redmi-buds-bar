@@ -14,6 +14,7 @@ private func audio(_ id: String, _ name: String = "Buds", connected: Bool = fals
 /// this fixture cannot switch the Mac's Bluetooth power or change a real link.
 @MainActor private final class AudioFixture {
     let keys: ShortcutsFixture
+    var menuNow = ContinuousClock.now + .seconds(3600)
     var timeout: Duration = .seconds(12)
     var devices: [BluetoothMenuDevice] = []
     var authPower: Bool? = true, reads = 0
@@ -26,7 +27,7 @@ private func audio(_ id: String, _ name: String = "Buds", connected: Bool = fals
         let controller = BluetoothDeviceMenu(powerOptIn: { false }, hasPowerHelper: { false },
             runPower: { _ in Issue.record("Device shortcut must never change power"); return false },
             defaults: keys.defaults, connectionTimeout: timeout,
-            availability: .init(probe: { _, reply in reply(true); return DispatchWorkItem {} }),
+            availability: .init(now: { [unowned self] in menuNow }, probe: { _, reply in reply(true); return DispatchWorkItem {} }),
             pairedEndpoints: { [unowned self] in
                 inventoryReads += 1
                 return devices.map { row in PairedAudioEndpoint(row: row, open: { [unowned self] receiver in
@@ -181,7 +182,8 @@ private func audio(_ id: String, _ name: String = "Buds", connected: Bool = fals
     f.devices = [a,b]; f.choose(a, .connectDevice); f.choose(b, .disconnectDevice)
     f.menu.power = { true }
     f.menu.panelDidOpen()
-    f.menu.checkAvailability(id: a.id)
+    f.menuNow += .milliseconds(350)
+    f.menu.availability.wakeIfDue()
     f.menu.changeConnection(.init(id: a.id, connect: true))
     f.press(.disconnectDevice)
     #expect(f.opened == ["A"] && f.closed.isEmpty && f.reads == 0)
@@ -335,7 +337,8 @@ func deadlineRecognizesConfirmedLinkWithoutOpeningTwice() async throws {
     f.choose(a, .toggleDevice)
     f.menu.power = { true }
     f.menu.panelDidOpen()
-    f.menu.checkAvailability(id: other.id)
+    f.menuNow += .milliseconds(350)
+    f.menu.availability.wakeIfDue()
     f.menu.changeConnection(.init(id: other.id, connect: true))
     f.press(.toggleDevice)
     #expect(f.closed.isEmpty && f.notices.last == tr("Another Bluetooth change is in progress."))
