@@ -33,6 +33,9 @@ final class GlobalShortcuts {
         self.registrar = registrar; self.defaults = defaults
     }
 
+    // A saved binding can be temporarily unavailable (e.g. power control is off).
+    var configuredCount: Int { bindings.count }
+
     func key(for action: ShortcutAction) -> ShortcutKey? { bindings[action] }
     func start(powerAvailable: Bool) {
         guard !isReady else { setPowerAvailable(powerAvailable); return }

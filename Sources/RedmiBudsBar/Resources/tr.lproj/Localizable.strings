@@ -300,3 +300,11 @@
 "Done" = "Bitti";
 "Enter six hexadecimal digits, such as #34C759." = "Örneğin #34C759 gibi altı haneli bir hex renk kodu gir.";
 "%@, %@" = "%@, %@";
+
+/* Settings overview */
+"Menu bar" = "Menü çubuğu";
+"Controls" = "Denetimler";
+"General" = "Genel";
+"Configured: %ld" = "Atanan kısayol: %ld";
+"Icon" = "Simge";
+"Appearance" = "Görünüm";

@@ -1,28 +1,5 @@
 import SwiftUI
 
-/// Keep the main settings compact. The whole row, including its label, opens the editor.
-struct ShortcutsSettingsLink: View {
-    let open: () -> Void
-    var body: some View {
-        Button(action: open) {
-            HStack(spacing: 9) {
-                Image(systemName: "keyboard")
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(Theme.accent)
-                    .frame(width: 26, height: 26)
-                    .background(Theme.selectedFill, in: RoundedRectangle(cornerRadius: 6))
-                    .accessibilityHidden(true)
-                Text(tr("Keyboard shortcuts")).font(.callout.weight(.medium))
-                Spacer()
-                Image(systemName: "chevron.forward").font(.caption.weight(.semibold))
-                    .foregroundStyle(.tertiary).accessibilityHidden(true)
-            }.contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("settings-shortcuts")
-    }
-}
-
 struct ShortcutsSettings: View {
     let shortcuts: GlobalShortcuts
     let powerEnabled: Bool

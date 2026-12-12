@@ -300,3 +300,11 @@
 "Done" = "Done";
 "Enter six hexadecimal digits, such as #34C759." = "Enter six hexadecimal digits, such as #34C759.";
 "%@, %@" = "%@, %@";
+
+/* Settings overview */
+"Menu bar" = "Menu bar";
+"Controls" = "Controls";
+"General" = "General";
+"Configured: %ld" = "Configured: %ld";
+"Icon" = "Icon";
+"Appearance" = "Appearance";

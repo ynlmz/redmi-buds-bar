@@ -300,3 +300,11 @@
 "Done" = "Listo";
 "Enter six hexadecimal digits, such as #34C759." = "Introduce seis dígitos hexadecimales, como #34C759.";
 "%@, %@" = "%@, %@";
+
+/* Settings overview */
+"Menu bar" = "Barra de menús";
+"Controls" = "Controles";
+"General" = "General";
+"Configured: %ld" = "Configurados: %ld";
+"Icon" = "Icono";
+"Appearance" = "Apariencia";

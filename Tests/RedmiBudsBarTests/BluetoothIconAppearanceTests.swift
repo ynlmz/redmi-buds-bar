@@ -382,20 +382,6 @@ private func inkBounds(_ bitmap: NSBitmapImageRep, alpha: CGFloat = 0.55) throws
     }
 }
 
-@MainActor private func nativePanelBitmap<Content: View>(_ content: Content, scheme: ColorScheme) throws -> NSBitmapImageRep {
-    let host = NSHostingView(rootView: content)
-    let frame = NSRect(origin: .zero, size: host.fittingSize)
-    let window = NSWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: false)
-    window.appearance = NSAppearance(named: scheme == .dark ? .darkAqua : .aqua)
-    window.contentView = host
-    host.frame = frame
-    host.layoutSubtreeIfNeeded()
-    let bitmap = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
-    host.cacheDisplay(in: host.bounds, to: bitmap)
-    withExtendedLifetime(window) {}
-    return bitmap
-}
-
 @Test(requiresPanelRendering) @MainActor func appearanceSettingsRenderAllThemesAndLanguagesAtPanelWidth() async throws {
     let localizer = Localizer.shared; let original = localizer.choice
     defer { localizer.choice = original }
@@ -583,9 +569,9 @@ private func inkBounds(_ bitmap: NSBitmapImageRep, alpha: CGFloat = 0.55) throws
 
 @Test(requiresPanelRendering) @MainActor func appearanceLinkOnlyOccupiesRoomForBluetoothAndReturnsToSettings() throws {
     #expect(BudsPanelPage.appearance.back == .settings)
-    let primary = MenuBarIconSetting(style: .constant(.earbuds), openAppearance: {})
+    let primary = MenuBarIconSetting(style: .constant(.earbuds), appearance: .default, openAppearance: {})
         .frame(width: Theme.panelWidth - 52)
-    let bluetooth = MenuBarIconSetting(style: .constant(.bluetooth), openAppearance: {})
+    let bluetooth = MenuBarIconSetting(style: .constant(.bluetooth), appearance: .default, openAppearance: {})
         .frame(width: Theme.panelWidth - 52)
     let primaryImage = try #require(ImageRenderer(content: primary).cgImage)
     let bluetoothImage = try #require(ImageRenderer(content: bluetooth).cgImage)

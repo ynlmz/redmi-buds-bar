@@ -97,8 +97,9 @@ struct PanelView: View {
             } else if page == .appearance && iconStyle == .bluetooth {
                 BluetoothAppearanceSettings(store: bluetoothAppearance, batteryStyle: batteryStyle)
             } else if page == .settings || page == .appearance {
-                SettingsCard(model: model, iconStyle: $iconStyle, openShortcuts: { page = .shortcuts },
-                             openAppearance: { page = .appearance })
+                SettingsPage(model: model, iconStyle: $iconStyle, appearance: bluetoothAppearance.value,
+                             configuredShortcuts: shortcuts.configuredCount,
+                             openShortcuts: { page = .shortcuts }, openAppearance: { page = .appearance })
             } else if model.connection == .connected {
                 if let error = model.commandError {
                     Text(verbatim: error).font(.caption).foregroundStyle(.secondary)
@@ -475,53 +476,6 @@ struct GesturesCard: View {
             .labelsHidden()
             .pickerStyle(.menu)
             .frame(maxWidth: .infinity, alignment: .leading)
-        }
-    }
-}
-
-struct SettingsCard: View {
-    let model: BudsViewModel
-    @Binding var iconStyle: MenuBarIconStyle
-    let openShortcuts: () -> Void
-    let openAppearance: () -> Void
-    @AppStorage(BudsViewModel.lowBatteryDefaultsKey) private var lowBattery = true
-    @ViewState private var launchAtLogin = LaunchAtLogin.isEnabled
-
-    var body: some View {
-        Card(title: tr("Settings")) {
-            if model.pairedDevices.count > 1 {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(tr("Device")).font(.callout)
-                    Picker(tr("Device"), selection: Binding(
-                        get: { model.selectedDeviceID ?? "" }, set: { model.selectDevice($0) }
-                    )) {
-                        ForEach(model.pairedDevices, id: \.id) { Text(verbatim: $0.name).tag($0.id) }
-                    }
-                    .labelsHidden()
-                    .pickerStyle(.menu)
-                }
-            }
-            AppLanguageSetting(localizer: .shared)
-            MenuBarIconSetting(style: $iconStyle, openAppearance: openAppearance)
-            MenuBarBatterySetting()
-            BluetoothPowerSetting()
-            SettingToggle(title: tr("Low battery notification (below 15%)"), isOn: lowBattery) { lowBattery = $0 }
-            SettingToggle(title: tr("Launch at login"), isOn: launchAtLogin) { newValue in
-                LaunchAtLogin.setEnabled(newValue)
-                launchAtLogin = LaunchAtLogin.isEnabled
-            }
-            if model.connection == .connected && !model.budsModel.isTestedOnHardware
-                && model.budsModel.id != .buds6Lite {
-                Text(tr("Support for this model has not been tested on hardware."))
-                    .font(.caption).foregroundStyle(.secondary)
-            }
-            Divider()
-            ShortcutsSettingsLink(open: openShortcuts)
-            Divider()
-            Button { NSApplication.shared.terminate(nil) } label: {
-                Label(tr("Quit"), systemImage: "power")
-            }
-            .keyboardShortcut("q")
         }
     }
 }
