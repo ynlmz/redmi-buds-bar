@@ -41,6 +41,21 @@ private func audio(_ id: String, _ name: String = "Buds", connected: Bool = fals
     init() { keys = ShortcutsFixture(enabled: false) }
     func choose(_ row: BluetoothMenuDevice?, _ action: ShortcutAction) { menu.shortcutTargets.choose(row, for: action) }
     func press(_ action: ShortcutAction) { menu.performDeviceShortcut(action) { [weak self] in self?.notices.append($0) } }
+    /// Wait for the deadline path's actual feedback, not a second, competing timeout.
+    /// The test time limit still cancels the stream if the callback never arrives.
+    func pressUntilFeedback(_ action: ShortcutAction, afterPress: () -> Void = {}) async throws {
+        let (feedback, signal) = AsyncStream<String>.makeStream()
+        var iterator = feedback.makeAsyncIterator()
+        menu.performDeviceShortcut(action) { [weak self] message in
+            self?.notices.append(message)
+            signal.yield(message)
+            signal.finish()
+        }
+        afterPress()
+        let result = await iterator.next()
+        try #require(result != nil)
+    }
+
     func clean() { keys.cleanup() }
 }
 
@@ -177,15 +192,16 @@ private func audio(_ id: String, _ name: String = "Buds", connected: Bool = fals
     #expect(f.closed.isEmpty && f.notices.last == tr("Another Bluetooth change is in progress."))
 }
 
-@Test @MainActor func lostNativeCompletionUnblocksActionsAndLateRepliesCannotConfirmRetry() async {
+@Test(.timeLimit(.minutes(1))) @MainActor
+func lostNativeCompletionUnblocksActionsAndLateRepliesCannotConfirmRetry() async throws {
     let f = AudioFixture(); defer { f.clean() }
     f.timeout = .milliseconds(40)
     let a = audio("A", "Speaker")
-    f.devices = [a]; f.choose(a, .connectDevice); f.press(.connectDevice)
-    let max = ContinuousClock.now + .seconds(2)
-    while f.menu.requests.pending != nil && ContinuousClock.now < max { try? await Task.sleep(for: .milliseconds(3)) }
-    #expect(f.menu.requests.pending == nil && f.notices == [tr("Could not connect to %@.", "Speaker")])
+    f.devices = [a]; f.choose(a, .connectDevice)
+    try await f.pressUntilFeedback(.connectDevice)
+    try #require(f.menu.requests.pending == nil && f.notices == [tr("Could not connect to %@.", "Speaker")])
     f.press(.connectDevice)
+    try #require(f.opens.count == 2)
     f.opens[0].onResult?(true) // late completion without a live link
     #expect(f.menu.requests.pending?.id == a.id && f.notices.count == 1)
     f.devices = [audio("A", "Speaker", connected: true)]
@@ -194,14 +210,15 @@ private func audio(_ id: String, _ name: String = "Buds", connected: Bool = fals
     #expect(f.opened == ["A","A"])
 }
 
-@Test @MainActor func deadlineRecognizesConfirmedLinkWithoutOpeningTwice() async {
+@Test(.timeLimit(.minutes(1))) @MainActor
+func deadlineRecognizesConfirmedLinkWithoutOpeningTwice() async throws {
     let f = AudioFixture(); defer { f.clean() }
     f.timeout = .milliseconds(10)
     let a = audio("A", "Buds")
-    f.devices = [a]; f.choose(a, .connectDevice); f.press(.connectDevice)
-    f.devices = [audio("A", "Buds", connected: true)]
-    let max = ContinuousClock.now + .seconds(2)
-    while f.menu.requests.pending != nil && ContinuousClock.now < max { try? await Task.sleep(for: .milliseconds(3)) }
+    f.devices = [a]; f.choose(a, .connectDevice)
+    try await f.pressUntilFeedback(.connectDevice) {
+        f.devices = [audio("A", "Buds", connected: true)]
+    }
     #expect(f.notices == [tr("Connected to %@.", "Buds")] && f.opened == ["A"])
 }
 
@@ -335,14 +352,13 @@ private func audio(_ id: String, _ name: String = "Buds", connected: Bool = fals
     #expect(f.menu.requests.pending == nil)
 }
 
-@Test @MainActor func toggleKeepsSharedTimeoutAndDoesNotAutomaticallyRetry() async {
+@Test(.timeLimit(.minutes(1))) @MainActor
+func toggleKeepsSharedTimeoutAndDoesNotAutomaticallyRetry() async throws {
     let f = AudioFixture(); defer { f.clean() }
     f.timeout = .milliseconds(20)
     let a = audio("A")
     f.devices = [a]; f.choose(a, .toggleDevice)
-    f.press(.toggleDevice)
-    let max = ContinuousClock.now + .seconds(2)
-    while f.menu.requests.pending != nil && ContinuousClock.now < max { try? await Task.sleep(for: .milliseconds(3)) }
+    try await f.pressUntilFeedback(.toggleDevice)
     #expect(f.menu.requests.pending == nil && f.opened == ["A"])
     #expect(f.notices.last == tr("Could not connect to %@.", a.name))
     f.devices = [audio(a.id, connected: true)]
