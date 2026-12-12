@@ -16,7 +16,7 @@ struct BluetoothIconGeometry {
     var diagonalWidth: CGFloat { scaled(1.38) }
     var stemWidth: CGFloat { scaled(1.20) }
 
-    var ringDiameter: CGFloat { scaled(16.8) }
+    var ringDiameter: CGFloat { scaled(17.3) }
     var ringTrackWidth: CGFloat { scaled(0.75) }
     var ringProgressWidth: CGFloat { scaled(0.95) }
 }
@@ -47,9 +47,10 @@ enum BluetoothIconRenderer {
                 context.restoreGState()
 
                 if let ringPercent {
+                    // At full charge, draw a single closed stroke without a halo from the track.
                     StatusBatteryRing.draw(percent: ringPercent, center: center, diameter: geometry.ringDiameter,
                                            trackWidth: geometry.ringTrackWidth, progressWidth: geometry.ringProgressWidth,
-                                           color: template ? .black : .labelColor)
+                                           trackOpacity: ringPercent < 100 ? 0.17 : nil, color: template ? .black : .labelColor)
                 }
             }
             if let previewAppearance { previewAppearance.performAsCurrentDrawingAppearance(draw) }

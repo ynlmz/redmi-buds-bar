@@ -47,7 +47,7 @@ enum StatusBatteryRing {
         let image = NSImage(size: NSSize(width: side, height: side), flipped: false) { rect in
             let center = NSPoint(x: rect.midX, y: rect.midY)
             draw(percent: percent, center: center, diameter: side - 1.8, trackWidth: 0.9, progressWidth: 1.1,
-                 color: template ? .black : .labelColor)
+                 trackOpacity: 0.23, color: template ? .black : .labelColor)
             icon.draw(in: NSRect(x: center.x - icon.size.width / 2, y: center.y - icon.size.height / 2,
                                  width: icon.size.width, height: icon.size.height),
                       from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
@@ -59,13 +59,15 @@ enum StatusBatteryRing {
     }
 
     static func draw(percent: Int, center: NSPoint, diameter: CGFloat, trackWidth: CGFloat,
-                     progressWidth: CGFloat, color: NSColor) {
+                     progressWidth: CGFloat, trackOpacity: CGFloat?, color: NSColor) {
         let radius = diameter / 2
         let bounds = NSRect(x: center.x - radius, y: center.y - radius, width: diameter, height: diameter)
-        let track = NSBezierPath(ovalIn: bounds)
-        track.lineWidth = trackWidth
-        color.withAlphaComponent(0.23).setStroke()
-        track.stroke()
+        if let trackOpacity {
+            let track = NSBezierPath(ovalIn: bounds)
+            track.lineWidth = trackWidth
+            color.withAlphaComponent(trackOpacity).setStroke()
+            track.stroke()
+        }
 
         let amount = min(100, max(0, percent))
         guard amount > 0 else { return }

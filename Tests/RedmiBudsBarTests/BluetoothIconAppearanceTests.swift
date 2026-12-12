@@ -214,6 +214,10 @@ import Testing
 @Test func appearanceGeometryScalesTheGlyphRingDiameterAndBothStrokesTogether() {
     let system = BluetoothIconGeometry(.system)
     #expect(system.glyphOpticalBounds == NSSize(width: 8.5, height: 14))
+    #expect(system.canvas == NSSize(width: 19, height: 19))
+    #expect(system.ringDiameter == 17.3)
+    #expect(system.ringTrackWidth == 0.75)
+    #expect(system.ringProgressWidth == 0.95)
     #expect(BluetoothIconGeometry(.slightlyLarger).scale > system.scale)
     #expect(BluetoothIconGeometry(.large).scale > BluetoothIconGeometry(.slightlyLarger).scale)
     for size in BluetoothIconSize.allCases {
@@ -290,6 +294,36 @@ private func inkBounds(_ bitmap: NSBitmapImageRep, alpha: CGFloat = 0.55) throws
             for (label, bitmap) in [("off", mask), ("ring", ring)] {
                 let data = try #require(bitmap.representation(using: .png, properties: [:]))
                 try data.write(to: output.appendingPathComponent("glyph-\(size.rawValue)-\(label).png"))
+            }
+        }
+    }
+}
+
+@Test @MainActor func appearanceRingKeepsFaintTrackAndClockwiseNeutralFill() throws {
+    // Sample the stroke center, away from antialiased edges and the glyph.
+    let scale: CGFloat = 8
+    for size in BluetoothIconSize.allCases {
+        let radius = BluetoothIconGeometry(size).ringDiameter / 2 * scale
+        for theme in [NSAppearance.Name.aqua, .darkAqua] {
+            let appearance = try #require(NSAppearance(named: theme))
+            for level in [nil, 0, 50, 100] as [Int?] {
+                let icon = BluetoothIconRenderer.makeImage(look: .init(ink: .palette(.green)), size: size,
+                                                           ringPercent: level, previewAppearance: appearance)
+                let pixels = try iconBitmap(icon, scale: scale)
+                let center = CGFloat(pixels.pixelsWide) / 2
+                for side in [-1.0, 1.0] as [CGFloat] {
+                    let x = Int(center + side * radius)
+                    let sample = try #require(pixels.colorAt(x: x, y: Int(center))?.usingColorSpace(.sRGB))
+                    let filled = level == 100 || (level == 50 && side > 0)
+                    if filled {
+                        #expect(sample.alphaComponent > 0.75)
+                        #expect(abs(sample.greenComponent - sample.redComponent) < 0.05)
+                        #expect(theme == .darkAqua ? sample.redComponent > 0.7 : sample.redComponent < 0.3)
+                    } else {
+                        let opacity: CGFloat = level == nil ? 0 : 0.17
+                        #expect(abs(sample.alphaComponent - opacity) < 0.01)
+                    }
+                }
             }
         }
     }
