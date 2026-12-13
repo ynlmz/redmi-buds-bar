@@ -50,6 +50,12 @@ final class BluetoothMenuRequests {
     }
 }
 
+enum DeviceShortcutFeedback: Equatable {
+    case message(String)
+    case connecting
+    case finishedConnecting(String)
+}
+
 /// Main-actor menu controller. The framework's async callback confirms link creation;
 /// its result does not promise an audio profile or select the Mac's output device.
 @MainActor
@@ -59,6 +65,10 @@ final class BluetoothDeviceMenu {
     let requests = BluetoothMenuRequests()
     private var panelVisible = false
     private let connectionTimeout: Duration
+    private let now: () -> ContinuousClock.Instant
+    // Success confirms the Classic link before the user necessarily hears audio.
+    // No timer: consult this deadline only on a deliberate Toggle shortcut.
+    private var toggleGrace: (id: String, until: ContinuousClock.Instant)?
     private let pairedEndpoints: @MainActor () -> [PairedAudioEndpoint]
     let powerControl = BluetoothPowerControl()
     var readPowerOnce: (() -> Bool?)?
@@ -73,10 +83,12 @@ final class BluetoothDeviceMenu {
          runPower: @escaping (Bool) async -> Bool = Blueutil.setPower,
          defaults: UserDefaults = .standard,
          connectionTimeout: Duration = .seconds(12),
+         now: @escaping () -> ContinuousClock.Instant = { .now },
          pairedEndpoints: @escaping @MainActor () -> [PairedAudioEndpoint] = { PairedAudioEndpoint.systemInventory() }) {
         self.shortcutTargets = DeviceShortcutTargets(defaults: defaults)
         self.pairedEndpoints = pairedEndpoints
         self.connectionTimeout = connectionTimeout
+        self.now = now
         self.powerOptIn = powerOptIn
         self.hasPowerHelper = hasPowerHelper
         self.runPower = runPower
@@ -147,6 +159,9 @@ final class BluetoothDeviceMenu {
 
     func refreshPairedDevices() {
         let next = pairedEndpoints().map(\.row)
+        if let grace = toggleGrace, !next.contains(where: { $0.id == grace.id && $0.connected }) {
+            toggleGrace = nil
+        }
         if devices != next { devices = next }
     }
 
@@ -167,10 +182,10 @@ final class BluetoothDeviceMenu {
         }
     }
 
-    func performDeviceShortcut(_ action: ShortcutAction, feedback: @escaping (String) -> Void) {
+    func performDeviceShortcut(_ action: ShortcutAction, feedback: @escaping (DeviceShortcutFeedback) -> Void) {
         guard let intent = action.connectionIntent else { return }
         guard let target = shortcutTargets[action] else {
-            feedback(tr("Choose an audio device in Keyboard shortcuts.")); return
+            feedback(.message(tr("Choose an audio device in Keyboard shortcuts."))); return
         }
         changeConnection(id: target.id, intent: intent, feedback: feedback)
     }
@@ -181,16 +196,18 @@ final class BluetoothDeviceMenu {
         return endpoint
     }
 
-    private func changeConnection(id: String, intent: DeviceConnectionIntent, feedback: ((String) -> Void)?) {
+    private func changeConnection(id: String, intent: DeviceConnectionIntent, feedback: ((DeviceShortcutFeedback) -> Void)?) {
+        let isToggleShortcut = intent == .toggle && feedback != nil
+        if isToggleShortcut, requests.pending == .init(id: id, connect: true) { return }
         guard requests.pending == nil, powerControl.target == nil else {
-            feedback?(tr("Another Bluetooth change is in progress.")); return
+            feedback?(.message(tr("Another Bluetooth change is in progress."))); return
         }
         // A row press and a keyboard shortcut share a single fresh power
         // read. Never turn the radio on or rely on a previously drawn row.
         let on = readPowerOnce?()
         guard on == true else {
             if panelVisible { powered = on }
-            feedback?(on == nil ? tr("Bluetooth status unavailable") : tr("Bluetooth is off"))
+            feedback?(.message(on == nil ? tr("Bluetooth status unavailable") : tr("Bluetooth is off")))
             return
         }
 
@@ -198,14 +215,18 @@ final class BluetoothDeviceMenu {
         // remembered name, visible row, or another device of the same model.
         guard let endpoint = currentEndpoint(id: id) else {
             if panelVisible { refreshPairedDevices() }
-            feedback?(tr("The selected audio device is no longer available.")); return
+            feedback?(.message(tr("The selected audio device is no longer available."))); return
         }
         let row = endpoint.row
+        if let grace = toggleGrace, grace.id == row.id {
+            if isToggleShortcut && row.connected && now() < grace.until { return }
+            if !row.connected || isToggleShortcut { toggleGrace = nil }
+        }
         // Compute toggle direction from this exact live endpoint, never cached UI,
         // the previous keypress, or a guessed state.
         let request = BluetoothMenuRequests.Request(id: row.id, connect: intent.desiredConnection(whileConnected: row.connected))
         guard row.connected != request.connect else {
-            feedback?(request.connect ? tr("%@ is already connected.", row.name) : tr("%@ is already disconnected.", row.name))
+            feedback?(.message(request.connect ? tr("%@ is already connected.", row.name) : tr("%@ is already disconnected.", row.name)))
             return
         }
         guard requests.begin(request, powered: true, supported: row.supported, connected: row.connected) else { return }
@@ -223,10 +244,18 @@ final class BluetoothDeviceMenu {
             self.receiver = nil
             self.refresh?()
             self.update()
+            if success && !request.connect && self.toggleGrace?.id == request.id { self.toggleGrace = nil }
+            let message: String
             if success {
-                feedback?(request.connect ? tr("Connected to %@.", row.name) : tr("Disconnected from %@.", row.name))
+                message = request.connect ? tr("Connected to %@.", row.name) : tr("Disconnected from %@.", row.name)
             } else {
-                feedback?(request.connect ? tr("Could not connect to %@.", row.name) : tr("Could not disconnect %@.", row.name))
+                message = request.connect ? tr("Could not connect to %@.", row.name) : tr("Could not disconnect %@.", row.name)
+            }
+            if isToggleShortcut && request.connect {
+                if success { self.toggleGrace = (request.id, self.now().advanced(by: .seconds(1))) }
+                feedback?(.finishedConnecting(message))
+            } else {
+                feedback?(.message(message))
             }
         }
         if request.connect {
@@ -246,6 +275,8 @@ final class BluetoothDeviceMenu {
             receiver = delegate
             guard endpoint.open(delegate) == kIOReturnSuccess else { complete(false); return }
             guard currentAttempt == attempt else { return }
+            // Synchronous completion or refusal must never leave a spinner behind.
+            if isToggleShortcut { feedback?(.connecting) }
             let timeout = connectionTimeout
             deadline = Task { [weak self] in
                 try? await Task.sleep(for: timeout)
