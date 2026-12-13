@@ -197,8 +197,6 @@
 "Changing Bluetooth connection…" = "Changing Bluetooth connection…";
 "Disconnect" = "Disconnect";
 "Connect" = "Connect";
-"Connected Devices" = "Connected Devices";
-"Paired Devices" = "Paired Devices";
 "No paired devices" = "No paired devices";
 "Open Bluetooth Settings" = "Open Bluetooth Settings";
 "On" = "On";
@@ -312,3 +310,14 @@
 "Controls unavailable" = "Controls unavailable";
 "Bluetooth is connected, but earbud controls are unavailable." = "Bluetooth is connected, but earbud controls are unavailable.";
 "Try again" = "Try again";
+"Bluetooth earbuds" = "Bluetooth earbuds";
+"Bluetooth headphones" = "Bluetooth headphones";
+"Bluetooth speaker" = "Bluetooth speaker";
+"Bluetooth audio device" = "Bluetooth audio device";
+"Bluetooth phone" = "Bluetooth phone";
+"Bluetooth computer" = "Bluetooth computer";
+"Bluetooth keyboard" = "Bluetooth keyboard";
+"Bluetooth mouse" = "Bluetooth mouse";
+"Bluetooth keyboard and mouse" = "Bluetooth keyboard and mouse";
+"Bluetooth game controller" = "Bluetooth game controller";
+"Bluetooth device" = "Bluetooth device";

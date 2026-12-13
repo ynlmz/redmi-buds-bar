@@ -197,8 +197,6 @@
 "Changing Bluetooth connection…" = "Cambiando la conexión Bluetooth…";
 "Disconnect" = "Desconectar";
 "Connect" = "Conectar";
-"Connected Devices" = "Dispositivos conectados";
-"Paired Devices" = "Dispositivos enlazados";
 "No paired devices" = "No hay dispositivos enlazados";
 "Open Bluetooth Settings" = "Abrir ajustes de Bluetooth";
 "On" = "Activado";
@@ -312,3 +310,14 @@
 "Controls unavailable" = "Controles no disponibles";
 "Bluetooth is connected, but earbud controls are unavailable." = "Bluetooth está conectado, pero los controles de los auriculares no están disponibles.";
 "Try again" = "Volver a intentar";
+"Bluetooth earbuds" = "Auriculares Bluetooth intraurales";
+"Bluetooth headphones" = "Auriculares Bluetooth";
+"Bluetooth speaker" = "Altavoz Bluetooth";
+"Bluetooth audio device" = "Dispositivo de audio Bluetooth";
+"Bluetooth phone" = "Teléfono Bluetooth";
+"Bluetooth computer" = "Ordenador Bluetooth";
+"Bluetooth keyboard" = "Teclado Bluetooth";
+"Bluetooth mouse" = "Ratón Bluetooth";
+"Bluetooth keyboard and mouse" = "Teclado y ratón Bluetooth";
+"Bluetooth game controller" = "Mando Bluetooth";
+"Bluetooth device" = "Dispositivo Bluetooth";

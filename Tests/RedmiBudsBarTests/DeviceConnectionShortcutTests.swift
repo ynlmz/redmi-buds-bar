@@ -507,7 +507,8 @@ func toggleKeepsSharedTimeoutAndDoesNotAutomaticallyRetry() async throws {
     func click(x: CGFloat, expectedRequests: Int) async throws {
         host.layoutSubtreeIfNeeded()
         for kind in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
-            let event = try #require(NSEvent.mouseEvent(with: kind, location: .init(x: x, y: height - 92),
+            let event = try #require(NSEvent.mouseEvent(with: kind, // The unsectioned first row sits directly below the power header.
+                location: .init(x: x, y: height - 66),
                 modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
                 windowNumber: panel.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 1))
             panel.sendEvent(event)
