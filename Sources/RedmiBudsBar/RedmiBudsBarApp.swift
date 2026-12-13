@@ -72,7 +72,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if self.panelMode == .bluetooth, self.panel?.isVisible == true { self.bluetoothMenu.update() }
         }
         shortcuts.onPress = { [weak self] action in
-            guard let self else { return }
+            guard let self, self.model.sessionActive else { return }
             if action == .noiseMode { self.model.toggleNoiseModeFromShortcut() }
             else if action.connectionIntent != nil {
                 self.bluetoothMenu.performDeviceShortcut(action) { [weak self] in self?.shortcutFeedback.show($0) }
@@ -111,6 +111,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Re-arms an observation of everything the status item shows, so it updates live.
     private func observeModel() {
         withObservationTracking {
+            _ = model.sessionActive
             _ = model.state.battery
             _ = model.connection
         } onChange: { [weak self] in
@@ -165,7 +166,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func updateStatusItem() {
         guard let button = statusItem?.button else { return }
         let style = MenuBarIconStyle.current
-        if style == .bluetooth { bluetoothStatus.start() }
+        if model.sessionActive && style == .bluetooth { bluetoothStatus.start() }
         else { bluetoothStatus.stop() }
         let battery = StatusBatteryPresentation(battery: model.state.battery, isConnected: model.connection == .connected,
                                                style: MenuBarBatteryStyle.current, locale: Localizer.shared.locale)

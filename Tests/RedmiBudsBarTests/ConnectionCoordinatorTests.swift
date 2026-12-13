@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import RedmiBudsBar
 
-@MainActor private final class ManualClock {
+@MainActor final class ManualClock {
     final class Job {
         let seconds: TimeInterval
         let fire: @MainActor () -> Void

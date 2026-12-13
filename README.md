@@ -25,6 +25,12 @@ The Bluetooth panel shows **Connected Devices** first, then **Paired Devices**. 
 
 Use **Bluetooth Settings…** to pair or forget devices, manage unsupported devices, or turn Bluetooth on and off. The panel’s power status is read-only by default. If you already have a trusted Homebrew installation of `blueutil`, you can opt in under **Settings → Controls → Bluetooth power control**, regardless of your menu bar icon. The info button beside the setting explains where to find the controls. The app does not bundle or install the helper. Turning Bluetooth off disconnects all Bluetooth devices. This experimental control relies on a non-public macOS mechanism, and its full on/off flow hasn’t been independently verified on live hardware.
 
+### Switching macOS users
+
+With Fast User Switching, leave RedmiBudsBar open in both accounts. Only the active console session uses the battery and noise control channel. Switching users releases that channel without requesting a Bluetooth disconnect, changing the audio output, or turning the radio off. Each account needs Bluetooth access. This is a handoff, not simultaneous control.
+
+If the earbuds are linked but controls do not respond, the app allows one automatic retry. **Controls unavailable → Try again** retries the controls without forcing a Bluetooth connection. Make sure other headset utilities or older copies of RedmiBudsBar aren’t holding the control channel.
+
 ## Customize your earbuds
 
 - **Keyboard shortcuts:** open **Settings → Controls → Keyboard shortcuts** to assign global keys for Bluetooth on, off, or toggle, and for cycling through two or three supported noise modes. Open **Cycle order** to select at least two (Noise Cancelling and Transparency by default). With all three selected, the order is Noise Cancelling → Off → Transparency. The settings summary counts saved keys, even when a shortcut is temporarily unavailable. No keys are assigned by default; existing noise mode shortcuts carry over. Bluetooth power shortcuts work with either menu bar icon and require the Bluetooth power control setting and `blueutil`. Turning Bluetooth off disconnects all Bluetooth devices.

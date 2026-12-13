@@ -308,3 +308,7 @@
 "Configured: %ld" = "Configurados: %ld";
 "Icon" = "Icono";
 "Appearance" = "Apariencia";
+
+"Controls unavailable" = "Controles no disponibles";
+"Bluetooth is connected, but earbud controls are unavailable." = "Bluetooth está conectado, pero los controles de los auriculares no están disponibles.";
+"Try again" = "Volver a intentar";

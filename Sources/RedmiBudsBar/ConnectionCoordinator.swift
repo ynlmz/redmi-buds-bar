@@ -10,6 +10,7 @@ final class ConnectionCoordinator {
     private let schedule: Schedule
     private var state = BudsViewModel.Connection.deviceNotFound
     private var watching = false
+    private var retriedBusyChannel = false
     private var backoff = ReconnectBackoff()
     private var retry, settle, handshake: Deadline?
     var attempt: (() -> Void)?
@@ -47,13 +48,31 @@ final class ConnectionCoordinator {
         retry?.cancel(); retry = nil
         settle?.cancel(); settle = nil
         backoff.reset()
+        retriedBusyChannel = false
     }
     func stateChanged(_ new: BudsViewModel.Connection) {
         state = new
+        if state != .connecting && state != .controlsUnavailable {
+            retriedBusyChannel = false
+            settle?.cancel(); settle = nil
+        }
         if state == .connected { backoff.reset() }
         reconcile()
     }
-    private var canRetry: Bool { watching && state != .connected && state != .connecting }
+    private var canRetry: Bool { watching && (state == .disconnected || state == .deviceNotFound) }
+
+    /// Do not feed an already linked but busy control channel into the offline
+    /// backoff forever. Allow one release window, then wait for user action or
+    /// an actual disconnect / login-session change.
+    func retryBusyChannelOnce() {
+        guard watching, state == .controlsUnavailable, !retriedBusyChannel else { return }
+        retriedBusyChannel = true
+        settle = after(2) { [weak self] in
+            guard let self, self.watching, self.state == .controlsUnavailable else { return }
+            self.settle = nil
+            self.attempt?()
+        }
+    }
     func reconcile() {
         guard canRetry, settle == nil else {
             retry?.cancel(); retry = nil

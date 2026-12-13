@@ -308,3 +308,7 @@
 "Configured: %ld" = "Atanan kısayol: %ld";
 "Icon" = "Simge";
 "Appearance" = "Görünüm";
+
+"Controls unavailable" = "Kontroller kullanılamıyor";
+"Bluetooth is connected, but earbud controls are unavailable." = "Bluetooth bağlı ancak kulaklık kontrollerine erişilemiyor.";
+"Try again" = "Tekrar dene";

@@ -1,7 +1,6 @@
 import AppKit
 import BudsProtocol
 import Foundation
-import IOBluetooth
 import Observation
 @preconcurrency import UserNotifications
 
@@ -12,6 +11,7 @@ final class BudsViewModel {
         case deviceNotFound
         case disconnected
         case connecting
+        case controlsUnavailable
         case connected
     }
 
@@ -78,61 +78,138 @@ final class BudsViewModel {
     private var controlModel: BudsModel.Identifier = .generic
     private var reconnectSuppressed: Set<String> = []
     private let coordinator: ConnectionCoordinator
-    private var reconnectWakeObserver: Any?
+    private let environment: EarbudControlEnvironment
+    private var workspaceTokens: [NSObjectProtocol] = []
+    private var cancelConnect: (() -> Void)?
+    private var activeEpoch: UUID?
+    private var controlAttempt: UUID?
+    private var linkIsConnected: (() -> Bool)?
+    private(set) var sessionActive = false
     private var noiseModeTimeout: Task<Void, Never>?
     private var equalizerTimeout: Task<Void, Never>?
-    private var connectNotification: IOBluetoothUserNotification?
     private let disconnectWatch = DisconnectWatch()
-    private var observer: NotificationBridge?
     private var lowBatteryMonitor = LowBatteryMonitor(threshold: 15)
 
     init(transport: RFCOMMTransport = RFCOMMTransport(), monitorConnections: Bool = true,
-         noiseShortcutPreferences: NoiseShortcutPreferences? = nil, writeFrame: (([UInt8]) -> Bool)? = nil) {
+         noiseShortcutPreferences: NoiseShortcutPreferences? = nil,
+         environment: EarbudControlEnvironment? = nil,
+         writeFrame: (([UInt8]) -> Bool)? = nil) {
         self.noiseShortcutPreferences = noiseShortcutPreferences ?? NoiseShortcutPreferences()
-        self.coordinator = ConnectionCoordinator(schedule: ConnectionCoordinator.systemSchedule)
+        let connections = environment ?? .system(transport)
+        self.coordinator = ConnectionCoordinator(schedule: connections.schedule)
         self.transport = transport
+        self.environment = connections
         self.writeFrame = writeFrame ?? transport.write
-        transport.onEvent = { [weak self] event in
-            onMain { self?.handle(event) }
-        }
         coordinator.attempt = { [weak self] in self?.attemptConnection(force: false) }
-        guard monitorConnections else { return }
-        observer = NotificationBridge { [weak self] in
-            onMain { self?.coordinator.connectedNotice() }
+        guard monitorConnections else {
+            sessionActive = true
+            listenForControlEvents()
+            return
         }
-        connectNotification = IOBluetoothDevice.register(
-            forConnectNotifications: observer, selector: #selector(NotificationBridge.deviceConnected(_:device:)))
+
+        // Observe the login session, not application focus. A menu extra rarely becomes key.
+        let names = [NSWorkspace.sessionDidResignActiveNotification,
+                     NSWorkspace.sessionDidBecomeActiveNotification, NSWorkspace.didWakeNotification]
+        workspaceTokens = names.map { name in
+            self.environment.workspace.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                onMain { self?.workspaceChanged(name) }
+            }
+        }
+        if self.environment.isOnConsole() { acquireControl() }
+    }
+
+    private func workspaceChanged(_ name: Notification.Name) {
+        guard !workspaceTokens.isEmpty else { return }
+        if name == NSWorkspace.sessionDidResignActiveNotification || !environment.isOnConsole() {
+            releaseControl()
+        } else if !sessionActive {
+            acquireControl()
+        } else if name == NSWorkspace.didWakeNotification {
+            // A disconnect may have been missed during sleep. Recheck once,
+            // not on a timer, and never start a second live handshake.
+            if linkIsConnected?() == false { deviceDidDisconnect() }
+            coordinator.woke()
+        }
+    }
+
+    private func acquireControl() {
+        guard !sessionActive else { return }
+        sessionActive = true
+        Log.app.info("Console session active; checking earbud controls")
+        let epoch = UUID()
+        activeEpoch = epoch
+        cancelConnect = environment.observeConnect { [weak self] in
+            guard let self, self.activeEpoch == epoch else { return }
+            self.coordinator.connectedNotice()
+        }
         coordinator.start()
-        reconnectWakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
-            forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
-        ) { [weak self] _ in
-            Task { @MainActor in self?.coordinator.woke() }
-        }
         attemptConnection(force: false)
+    }
+
+    private func listenForControlEvents() {
+        let token = UUID()
+        controlAttempt = token
+        transport.onEvent = { [weak self] event in
+            onMain {
+                guard let self, self.sessionActive, self.controlAttempt == token else { return }
+                self.handle(event)
+            }
+        }
+    }
+
+    private func closeControlChannel() {
+        // An externally driven, unmonitored transport has one event stream
+        // across reconnections. Monitored attempts each have their own token.
+        if activeEpoch != nil || !sessionActive {
+            controlAttempt = nil
+            transport.onEvent = nil
+        }
+        coordinator.endHandshake()
+        environment.releaseChannel()
+    }
+
+    private func releaseControl() {
+        guard sessionActive else { return }
+        sessionActive = false
+        Log.app.info("Releasing earbud control channel for session change or termination")
+        activeEpoch = nil
+        coordinator.stop()
+        cancelConnect?()
+        cancelConnect = nil
+        disconnectWatch.clear()
+        closeControlChannel()
+        shortcutChangePending = false
+        resetControlChanges()
+        state = DeviceState()
+        session = BudsSession()
+        findingTarget = nil
+        lastError = nil
+        linkIsConnected = nil
+        connection = .disconnected
     }
 
     // MARK: Connection management
 
-    /// Manual "Reconnect": drops the current channel (if any) and tries again regardless of ACL state.
+    /// A control-only retry must not establish a new Bluetooth link if it just dropped.
     func reconnect() {
+        guard sessionActive else { return }
+        let controlsOnly = connection == .controlsUnavailable
         Log.app.info("Manual reconnect requested")
         if let selectedDeviceID { resumeAutomaticReconnect(id: selectedDeviceID) }
         coordinator.reset()
-        coordinator.endHandshake()
-        transport.disconnect()
+        closeControlChannel()
         resetControlChanges()
         connection = .disconnected
-        attemptConnection(force: true)
+        attemptConnection(force: !controlsOnly)
     }
 
     /// Switches to another paired device (Settings picker).
     func selectDevice(_ id: String) {
-        guard id != selectedDeviceID else { return }
+        guard sessionActive, id != selectedDeviceID else { return }
         resumeAutomaticReconnect(id: id)
         UserDefaults.standard.set(id, forKey: Self.selectedDeviceKey)
         coordinator.reset()
-        coordinator.endHandshake()
-        transport.disconnect()
+        closeControlChannel()
         resetControlChanges()
         disconnectWatch.clear()
         state = DeviceState()
@@ -145,8 +222,7 @@ final class BudsViewModel {
         reconnectSuppressed.insert(id)
         guard id == selectedDeviceID else { return }
         // Cancel service discovery before closing the classic link. SDP can itself open a link.
-        coordinator.endHandshake()
-        transport.disconnect()
+        closeControlChannel()
         resetControlChanges()
         connection = .disconnected
         findingTarget = nil
@@ -157,44 +233,41 @@ final class BudsViewModel {
     }
 
     func stopBackgroundReconnects() {
-        coordinator.stop()
-        if let reconnectWakeObserver {
-            NSWorkspace.shared.notificationCenter.removeObserver(reconnectWakeObserver)
-            self.reconnectWakeObserver = nil
-        }
-        connectNotification?.unregister()
-        connectNotification = nil
-        disconnectWatch.clear()
+        workspaceTokens.forEach { environment.workspace.removeObserver($0) }
+        workspaceTokens.removeAll()
+        releaseControl()
     }
 
-    private func deviceDidDisconnect(_ device: IOBluetoothDevice) {
-        Log.app.info("Bluetooth device disconnected notification")
-        if !device.isConnected() {
-            transport.disconnect()
-            coordinator.endHandshake()
-            resetControlChanges()
-            connection = .disconnected
-            findingTarget = nil
-        }
+    private func deviceDidDisconnect() {
+        guard sessionActive, linkIsConnected?() == false else { return }
+        Log.app.info("Bluetooth link disconnected")
+        lastError = nil
+        closeControlChannel()
+        resetControlChanges()
+        connection = .disconnected
+        findingTarget = nil
     }
 
     private func attemptConnection(force: Bool) {
-        guard connection != .connected, connection != .connecting else { return }
+        guard sessionActive, connection != .connected, connection != .connecting else { return }
         defer { coordinator.reconcile() }
-        let paired = RFCOMMTransport.pairedBuds()
+        let paired = environment.paired()
         let candidates = paired.map(\.candidate)
         if pairedDevices != candidates { pairedDevices = candidates }
         let preferred = UserDefaults.standard.string(forKey: Self.selectedDeviceKey)
         guard let choice = DeviceSelection.choose(from: pairedDevices, preferredID: preferred),
-              let device = paired.first(where: { $0.candidate.id == choice.id })?.device else {
+              let endpoint = paired.first(where: { $0.candidate.id == choice.id }) else {
+            linkIsConnected = nil
             disconnectWatch.clear()
             connection = .deviceNotFound
             return
         }
         selectedDeviceID = choice.id
-        deviceName = device.name ?? deviceName
-        observeDisconnect(of: device, id: choice.id)
-        guard !reconnectSuppressed.contains(choice.id), force || device.isConnected() else {
+        deviceName = choice.name
+        linkIsConnected = endpoint.isConnected
+        disconnectWatch.select(choice.id, register: endpoint.observeDisconnect,
+                               onDisconnect: { [weak self] in self?.deviceDidDisconnect() })
+        guard !reconnectSuppressed.contains(choice.id), force || endpoint.isConnected() else {
             connection = .disconnected
             return
         }
@@ -203,22 +276,23 @@ final class BudsViewModel {
         lastError = nil
         controlModel = BudsModel.resolve(name: deviceName).id
         session = BudsSession(model: controlModel)
+        listenForControlEvents()
         coordinator.beginHandshake { [weak self] in
             guard let self, self.connection == .connecting else { return }
             Log.transport.error("No control session response before timeout")
-            self.transport.disconnect()
             self.handle(.failed(tr("Control connection timed out.")))
         }
-        transport.connect(to: device, model: controlModel)
+        endpoint.open(controlModel)
     }
 
-    private func observeDisconnect(of device: IOBluetoothDevice, id: String) {
-        disconnectWatch.select(id, register: { callback in
-            let receiver = DisconnectReceiver { reported in onMain { callback(reported) } }
-            guard let token = device.register(forDisconnectNotification: receiver,
-                    selector: #selector(DisconnectReceiver.disconnected(_:device:))) else { return nil }
-            return { withExtendedLifetime(receiver) { token.unregister() } }
-        }, onDisconnect: { [weak self] in self?.deviceDidDisconnect(device) })
+    private func controlEnded(error: String?) {
+        let linkedWithoutControls = linkIsConnected?() == true
+        closeControlChannel()
+        resetControlChanges()
+        findingTarget = nil
+        lastError = error
+        connection = linkedWithoutControls ? .controlsUnavailable : .disconnected
+        if linkedWithoutControls { coordinator.retryBusyChannelOnce() }
     }
 
     private func handle(_ event: RFCOMMTransport.Event) {
@@ -236,15 +310,9 @@ final class BudsViewModel {
             if rejectedEQStage { failEqualizerChange() }
             for event in output.events { apply(event) }
         case .closed:
-            coordinator.endHandshake()
-            resetControlChanges()
-            connection = .disconnected
-            findingTarget = nil
+            controlEnded(error: nil)
         case .failed(let message):
-            coordinator.endHandshake()
-            resetControlChanges()
-            lastError = message
-            connection = .disconnected
+            controlEnded(error: message)
         }
     }
 
@@ -591,28 +659,6 @@ final class BudsViewModel {
             ? [.gestures, .longGestures, .autoAnswer, .equalizerPreset, .equalizerCurve]
             : ConfigCode.initialRequests
         run(.requestConfig(config))
-    }
-}
-
-/// Objective-C target for IOBluetooth user notifications (selector based API).
-final class NotificationBridge: NSObject {
-    private let onConnect: () -> Void
-
-    init(onConnect: @escaping () -> Void) {
-        self.onConnect = onConnect
-    }
-
-    @objc func deviceConnected(_ notification: IOBluetoothUserNotification, device: IOBluetoothDevice) {
-        if BudsModel.isRedmiBuds(name: device.name) { onConnect() }
-    }
-
-}
-
-private final class DisconnectReceiver: NSObject {
-    let callback: (String) -> Void
-    init(_ callback: @escaping (String) -> Void) { self.callback = callback }
-    @objc func disconnected(_ token: IOBluetoothUserNotification, device: IOBluetoothDevice) {
-        if let id = device.addressString ?? device.name { callback(id) }
     }
 }
 
