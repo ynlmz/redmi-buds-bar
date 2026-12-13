@@ -16,6 +16,8 @@ import Testing
     #expect(Kind.identify(major: 5, minor: 2, isKnownBuds: false) == .gameController)
     #expect(Kind.identify(major: 31, minor: 0, isKnownBuds: false) == .unknown)
     #expect(Kind.unknown.symbol != Kind.keyboard.symbol)
+    #expect(Kind.earbuds.symbol == "headphones")
+    #expect(Kind.headphones.symbol == Kind.earbuds.symbol)
 }
 
 @Test func compactMenuKeepsSeparateSameNamedRecords() {
@@ -38,13 +40,16 @@ func bluetoothNativeRowsRenderInBothAppearances() throws {
             HStack {
                 Text("Bluetooth").font(.title3.weight(.semibold))
                 Spacer()
-                Toggle("Bluetooth", isOn: .constant(true)).labelsHidden().toggleStyle(.switch)
+                // Static preview only: ImageRenderer cannot draw the native NSView switch.
+                Capsule().fill(Color.accentColor).frame(width: 42, height: 24)
+                    .overlay(alignment: .trailing) { Circle().fill(.white).padding(3) }
+                    .accessibilityHidden(true)
             }
             VStack(spacing: 0) {
                 BluetoothPanelDeviceRow(device: buds, changing: false, battery: BluetoothPanelBattery(left: 40, right: 40))
                 BluetoothPanelDeviceRow(device: phone, changing: false, battery: nil)
                 BluetoothPanelDeviceRow(device: unknown, changing: false, battery: nil)
-                BluetoothPanelDeviceRow(device: speaker, changing: true, battery: nil)
+                BluetoothPanelDeviceRow(device: speaker, changing: false, battery: nil)
             }
             Divider()
             Label("Bluetooth Settings…", systemImage: "gearshape").foregroundStyle(Color.accentColor)

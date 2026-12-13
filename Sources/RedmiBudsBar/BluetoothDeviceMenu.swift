@@ -31,8 +31,7 @@ enum BluetoothMenuDeviceKind: CaseIterable {
 
     var symbol: String {
         switch self {
-        case .earbuds: "earbuds"
-        case .headphones: "headphones"
+        case .earbuds, .headphones: "headphones"
         case .speaker: "hifispeaker"
         case .audio: "waveform"
         case .phone: "iphone"
