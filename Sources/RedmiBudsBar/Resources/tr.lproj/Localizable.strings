@@ -14,6 +14,7 @@
 "Case" = "Kutu";
 "Case closed or not reported" = "Kutu kapalı veya pil bilgisi yok";
 "Connected" = "Bağlı";
+"Connecting" = "Bağlanıyor";
 "Connecting..." = "Bağlanıyor…";
 "Custom" = "Özel";
 "Deep" = "Güçlü";

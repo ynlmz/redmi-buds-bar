@@ -14,6 +14,7 @@
 "Case" = "Estuche";
 "Case closed or not reported" = "Estuche cerrado o sin datos";
 "Connected" = "Conectado";
+"Connecting" = "Conectando";
 "Connecting..." = "Conectando...";
 "Custom" = "Personalizado";
 "Deep" = "Profunda";
