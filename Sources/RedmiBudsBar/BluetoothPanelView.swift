@@ -8,7 +8,7 @@ struct BluetoothPanelView: View {
     @AppStorage(Blueutil.preferenceKey) private var experimentalPower = false
 
     var body: some View {
-        let groups = BluetoothMenuDevice.groups(controller.devices)
+        let devices = BluetoothMenuDevice.menuOrder(controller.devices)
         let helperAvailable = experimentalPower && controller.helperAvailable
         let powerState = BluetoothPanelPowerState(observed: controller.powered, optedIn: experimentalPower, helperAvailable: helperAvailable,
             powerPending: controller.powerControl.target != nil, devicePending: controller.requests.pending != nil)
@@ -34,11 +34,13 @@ struct BluetoothPanelView: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
             ScrollView {
-                VStack(alignment: .leading, spacing: 11) {
-                    group(tr("Connected Devices"), devices: groups.connected)
-                    group(tr("Paired Devices"), devices: groups.paired)
-                    if controller.devices.isEmpty {
+                VStack(alignment: .leading, spacing: 0) {
+                    if devices.isEmpty {
                         Text(tr("No paired devices")).font(.callout).foregroundStyle(.secondary)
+                    } else {
+                        ForEach(devices) { device in
+                            row(device)
+                        }
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -64,64 +66,91 @@ struct BluetoothPanelView: View {
 
     @State private var listHeight: CGFloat = 160
 
-    @ViewBuilder private func group(_ title: String, devices: [BluetoothMenuDevice]) -> some View {
-        if !devices.isEmpty {
-            Text(title.uppercased(with: Localizer.shared.locale)).font(.caption2.weight(.semibold))
-                .tracking(0.8).foregroundStyle(.secondary)
-            VStack(spacing: 0) {
-                ForEach(devices) { device in
-                    if device.id != devices.first?.id { Divider().padding(.leading, 46) }
-                    row(device)
-                }
-            }.background(.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 10))
-        }
-    }
-
     @ViewBuilder private func row(_ device: BluetoothMenuDevice) -> some View {
+        let changing = controller.requests.pending?.id == device.id
+        let battery = batteryPresentation(device)
+        let value = [device.kind.title,
+                     changing ? tr("Changing Bluetooth connection…") : (device.connected ? tr("Connected") : tr("Not connected")),
+                     battery?.label].compactMap { $0 }.joined(separator: ", ")
         if device.supported {
-            let changing = controller.requests.pending?.id == device.id
             Button {
                 controller.toggleMenuDevice(id: device.id)
             } label: {
-                rowContent(device).contentShape(Rectangle())
+                BluetoothPanelDeviceRow(device: device, changing: changing, battery: battery)
             }
             .buttonStyle(BluetoothRowStyle())
             .disabled(!controller.canToggleMenuDevice(id: device.id))
             .accessibilityLabel(Text(device.name))
-            .accessibilityValue(Text(changing ? tr("Changing Bluetooth connection…") : detail(device)))
+            .accessibilityValue(Text(value))
             .accessibilityHint(Text(device.connected ? tr("Disconnect") : tr("Connect")))
         } else {
-            rowContent(device)
+            BluetoothPanelDeviceRow(device: device, changing: changing, battery: battery)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(Text(device.name))
+                .accessibilityValue(Text(value))
         }
     }
 
-    private func rowContent(_ device: BluetoothMenuDevice) -> some View {
-        let isBuds = BudsModel.isRedmiBuds(name: device.name)
-        let pending = controller.requests.pending
-        return HStack(spacing: 9) {
-            Image(systemName: isBuds ? "earbuds" : (device.supported ? "hifispeaker" : "keyboard"))
-                .font(.callout.weight(.semibold)).frame(width: 28, height: 28)
+    private func batteryPresentation(_ device: BluetoothMenuDevice) -> BluetoothPanelBattery? {
+        guard device.connected, model.connection == .connected, device.id == model.selectedDeviceID,
+              let left = model.state.battery.left?.percent,
+              let right = model.state.battery.right?.percent else { return nil }
+        return BluetoothPanelBattery(left: left, right: right)
+    }
+}
+
+struct BluetoothPanelBattery {
+    let left: Int
+    let right: Int
+
+    var label: String { left == right ? "\(left)%" : tr("L %d%%  ·  R %d%%", left, right) }
+
+    var symbol: String {
+        switch min(left, right) {
+        case ..<13: "battery.0percent"
+        case ..<38: "battery.25percent"
+        case ..<63: "battery.50percent"
+        case ..<88: "battery.75percent"
+        default: "battery.100percent"
+        }
+    }
+}
+
+struct BluetoothPanelDeviceRow: View {
+    let device: BluetoothMenuDevice
+    let changing: Bool
+    let battery: BluetoothPanelBattery?
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: device.kind.symbol)
+                .font(.callout.weight(.semibold))
                 .foregroundStyle(device.connected ? Color.accentColor : Color.secondary)
-                .background(.primary.opacity(0.065), in: Circle())
+                .frame(width: 30, height: 30)
+                .background {
+                    if device.connected {
+                        Circle().fill(Color.accentColor.opacity(0.12))
+                        Circle().strokeBorder(Color.accentColor, lineWidth: 1.5)
+                    }
+                }
                 .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(device.name).font(.callout.weight(.semibold)).lineLimit(1)
-                Text(detail(device)).font(.caption2).foregroundStyle(.secondary)
+            Text(device.name)
+                .font(.callout.weight(device.connected ? .semibold : .regular))
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .help(device.name)
+            Spacer(minLength: 4)
+            if changing {
+                ProgressView().controlSize(.small).accessibilityHidden(true)
+            } else if let battery {
+                Label(battery.label, systemImage: battery.symbol)
+                    .font(.caption.monospacedDigit()).foregroundStyle(.secondary).fixedSize()
+                    .accessibilityHidden(true)
             }
-            Spacer(minLength: 3)
-            if pending?.id == device.id {
-                ProgressView().controlSize(.small).accessibilityLabel(tr("Changing Bluetooth connection…"))
-            }
-        }.padding(.horizontal, 9).padding(.vertical, 7)
-    }
-
-    private func detail(_ device: BluetoothMenuDevice) -> String {
-        let battery = model.state.battery
-        if device.connected && model.connection == .connected && device.id == model.selectedDeviceID,
-           let left = battery.left?.percent, let right = battery.right?.percent {
-            return tr("L %d%%  ·  R %d%%", left, right)
         }
-        return device.connected ? tr("Connected") : tr("Not connected")
+        .padding(.horizontal, 8)
+        .padding(.vertical, 4)
+        .contentShape(Rectangle())
     }
 }
 

@@ -15,6 +15,9 @@ private func audio(_ id: String, _ name: String = "Buds", connected: Bool = fals
 @MainActor private final class AudioFixture {
     let keys: ShortcutsFixture
     var timeout: Duration = .seconds(12)
+    var instant = ContinuousClock.now
+    var events: [DeviceShortcutFeedback] = []
+    var immediateReply: Bool?
     var devices: [BluetoothMenuDevice] = []
     var authPower: Bool? = true, reads = 0
     var inventoryReads = 0
@@ -25,11 +28,13 @@ private func audio(_ id: String, _ name: String = "Buds", connected: Bool = fals
     lazy var menu: BluetoothDeviceMenu = {
         let controller = BluetoothDeviceMenu(powerOptIn: { false }, hasPowerHelper: { false },
             runPower: { _ in Issue.record("Device shortcut must never change power"); return false },
-            defaults: keys.defaults, connectionTimeout: timeout,
+            defaults: keys.defaults, connectionTimeout: timeout, now: { [unowned self] in instant },
             pairedEndpoints: { [unowned self] in
                 inventoryReads += 1
                 return devices.map { row in PairedAudioEndpoint(row: row, open: { [unowned self] receiver in
-                    opened.append(row.id); opens.append(receiver); return openResult
+                    opened.append(row.id); opens.append(receiver)
+                    if let immediateReply { receiver.onResult?(immediateReply) }
+                    return openResult
                 }, close: { [unowned self] in closed.append(row.id); return closeResult }) }
             })
         controller.readPowerOnce = { [unowned self] in reads += 1; return authPower }
@@ -41,14 +46,27 @@ private func audio(_ id: String, _ name: String = "Buds", connected: Bool = fals
 
     init() { keys = ShortcutsFixture(enabled: false) }
     func choose(_ row: BluetoothMenuDevice?, _ action: ShortcutAction) { menu.shortcutTargets.choose(row, for: action) }
-    func press(_ action: ShortcutAction) { menu.performDeviceShortcut(action) { [weak self] in self?.notices.append($0) } }
+    private func record(_ event: DeviceShortcutFeedback) -> String? {
+        events.append(event)
+        switch event {
+        case .connecting: return nil
+        case .message(let text), .finishedConnecting(let text):
+            notices.append(text)
+            return text
+        }
+    }
+
+    func press(_ action: ShortcutAction) {
+        menu.performDeviceShortcut(action) { [weak self] in _ = self?.record($0) }
+    }
+
     /// Wait for the deadline path's actual feedback, not a second, competing timeout.
     /// The test time limit still cancels the stream if the callback never arrives.
     func pressUntilFeedback(_ action: ShortcutAction, afterPress: () -> Void = {}) async throws {
         let (feedback, signal) = AsyncStream<String>.makeStream()
         var iterator = feedback.makeAsyncIterator()
-        menu.performDeviceShortcut(action) { [weak self] message in
-            self?.notices.append(message)
+        menu.performDeviceShortcut(action) { [weak self] event in
+            guard let message = self?.record(event) else { return }
             signal.yield(message)
             signal.finish()
         }
@@ -287,12 +305,18 @@ func deadlineRecognizesConfirmedLinkWithoutOpeningTwice() async throws {
     #expect(f.opened == ["A"] && f.closed.isEmpty && f.notices.isEmpty)
     #expect(f.menu.requests.pending == .init(id: "A", connect: true))
     f.devices = [audio(a.id, "Renamed", connected: true), other]
-    tap() // this later press still can't disconnect while the first request is in flight
-    #expect(f.inventoryReads == checks + 1)
-    #expect(f.closed.isEmpty && f.notices.last == tr("Another Bluetooth change is in progress."))
+    f.instant += .seconds(5) // the guard must start on completion, not the initial keypress
+    for _ in 0..<8 { tap() }
+    #expect(f.inventoryReads == checks + 1 && f.reads == 1)
+    #expect(f.closed.isEmpty && f.opened == ["A"] && f.events == [.connecting])
     let first = try #require(f.opens.first)
     first.onResult?(true)
-    #expect(f.notices.last == tr("Connected to %@.", "Renamed"))
+    let connected = tr("Connected to %@.", "Renamed")
+    tap()
+    f.instant += .milliseconds(999)
+    tap()
+    #expect(f.events == [.connecting, .finishedConnecting(connected)])
+    #expect(f.closed.isEmpty && f.paused.isEmpty)
 
     f.devices = [audio(a.id, "Renamed"), other] // externally disconnected before the next press
     tap()
@@ -300,9 +324,121 @@ func deadlineRecognizesConfirmedLinkWithoutOpeningTwice() async throws {
     let second = try #require(f.opens.last)
     f.devices = [audio(a.id, "Renamed", connected: true), other]
     second.onResult?(true)
+    f.instant += .milliseconds(999)
     tap()
+    #expect(f.closed.isEmpty && f.paused.isEmpty)
+    f.instant += .milliseconds(1)
+    tap() // exact deadline; ignored presses must not extend protection
     #expect(f.closed == ["A"] && f.paused == ["A"] && f.allowed == ["A", "A"])
     #expect(f.notices.last == tr("Disconnected from %@.", "Renamed"))
+}
+
+@Test @MainActor func toggleGraceNeverBlocksAnotherDeviceMenuOrExplicitDisconnect() throws {
+    for mode in ["other", "menu", "disconnect", "observedDrop"] {
+        let f = AudioFixture(); defer { f.clean() }
+        let a = audio("A"), b = audio("B", connected: true)
+        f.devices = [a, b]
+        f.choose(a, .toggleDevice)
+        f.press(.toggleDevice)
+        f.devices = [audio("A", connected: true), b]
+        let receiver = try #require(f.opens.first)
+        receiver.onResult?(true)
+        switch mode {
+        case "other":
+            f.choose(b, .toggleDevice)
+            f.press(.toggleDevice)
+            #expect(f.closed == ["B"])
+            f.choose(a, .toggleDevice)
+            f.press(.toggleDevice)
+            #expect(f.closed == ["B"])
+        case "menu":
+            f.menu.power = { true }
+            f.menu.panelDidOpen()
+            f.menu.toggleMenuDevice(id: a.id)
+            #expect(f.closed == ["A"])
+        case "disconnect":
+            f.choose(a, .disconnectDevice)
+            f.press(.disconnectDevice)
+            #expect(f.closed == ["A"])
+            f.press(.toggleDevice) // a later connection is no longer protected
+            #expect(f.closed == ["A", "A"])
+        default:
+            f.devices = [a, b]
+            f.menu.refreshPairedDevices()
+            f.devices = [audio("A", connected: true), b]
+            f.press(.toggleDevice)
+            #expect(f.closed == ["A"])
+        }
+    }
+}
+
+@Test @MainActor func toggleRefusalsCallbacksAndImmediateRetryHaveBalancedFeedback() throws {
+    let f = AudioFixture(); defer { f.clean() }
+    let a = audio("A")
+    let failed = DeviceShortcutFeedback.finishedConnecting(tr("Could not connect to %@.", a.name))
+    f.devices = [a]; f.choose(a, .toggleDevice)
+    f.openResult = kIOReturnError
+    f.press(.toggleDevice)
+    #expect(f.events == [failed])
+    f.openResult = kIOReturnSuccess
+    f.press(.toggleDevice)
+    let receiver = try #require(f.opens.last)
+    receiver.onResult?(false)
+    #expect(f.events == [failed, .connecting, failed])
+    f.immediateReply = true
+    f.press(.toggleDevice)
+    #expect(f.menu.requests.pending == nil && f.opened.count == 3)
+    #expect(f.events == [failed, .connecting, failed, .finishedConnecting(tr("Connected to %@.", a.name))])
+}
+
+@Test(.timeLimit(.minutes(1))) @MainActor
+func toggleDeadlineAllowsRetryButProtectsConfirmedLinkFromAccidentalClose() async throws {
+    let f = AudioFixture(); defer { f.clean() }
+    f.timeout = .milliseconds(20)
+    let a = audio("A")
+    f.devices = [a]; f.choose(a, .toggleDevice)
+    try await f.pressUntilFeedback(.toggleDevice)
+    try await f.pressUntilFeedback(.toggleDevice) { f.devices = [audio("A", connected: true)] }
+    f.press(.toggleDevice)
+    #expect(f.events == [.connecting, .finishedConnecting(tr("Could not connect to %@.", a.name)),
+                         .connecting, .finishedConnecting(tr("Connected to %@.", a.name))])
+    #expect(f.opened.count == 2 && f.closed.isEmpty && f.menu.requests.pending == nil)
+}
+
+@Test(requiresPanelRendering) @MainActor
+func toggleHUDUsesOneNonactivatingPanelAndRespectsReduceMotion() throws {
+    for reduced in [false, true] {
+        let f = AudioFixture(); defer { f.clean() }
+        var panels = [NSPanel]()
+        let hud = ShortcutFeedbackPanel(reduceMotion: { reduced }, present: { panels.append($0) })
+        let a = audio("A")
+        f.devices = [a]; f.choose(a, .toggleDevice)
+        func tap() { f.menu.performDeviceShortcut(.toggleDevice, feedback: hud.show) }
+        tap()
+        let panel = try #require(panels.first)
+        let views = try #require(panel.contentView?.subviews)
+        let label = try #require(views.compactMap { $0 as? NSTextField }.first)
+        let spinner = try #require(views.compactMap { $0 as? NSProgressIndicator }.first)
+        #expect(panel.styleMask.contains(.nonactivatingPanel) && panel.ignoresMouseEvents)
+        #expect(label.stringValue == tr(reduced ? "Connecting..." : "Connecting"))
+        #expect(spinner.isHidden == reduced)
+        if !reduced {
+            #expect(spinner.style == .spinning && spinner.isIndeterminate)
+            #expect(spinner.frame.width > 0 && spinner.frame.maxX < label.frame.minX)
+            #expect(panel.contentView?.bounds.contains(spinner.frame) == true)
+        }
+        tap()
+        f.choose(nil, .toggleDevice)
+        tap()
+        hud.show("Unrelated notification")
+        #expect(panels.count == 1 && spinner.isHidden == reduced)
+        let receiver = try #require(f.opens.first)
+        receiver.onResult?(!reduced)
+        #expect(panels.count == 2 && panels.last === panel && spinner.isHidden)
+        #expect(label.stringValue == tr(reduced ? "Could not connect to %@." : "Connected to %@.", a.name))
+        hud.show("Next")
+        #expect(label.stringValue == "Next")
+    }
 }
 
 @Test @MainActor func toggleNeverEnablesRadioOrActsOnUnpairedUnsupportedOrUnselectedDevices() {
@@ -363,7 +499,7 @@ func toggleKeepsSharedTimeoutAndDoesNotAutomaticallyRetry() async throws {
     f.devices = [a]; f.choose(a, .toggleDevice)
     try await f.pressUntilFeedback(.toggleDevice)
     #expect(f.menu.requests.pending == nil && f.opened == ["A"])
-    #expect(f.notices.last == tr("Could not connect to %@.", a.name))
+    #expect(f.events == [.connecting, .finishedConnecting(tr("Could not connect to %@.", a.name))])
     f.devices = [audio(a.id, connected: true)]
     f.press(.toggleDevice)
     #expect(f.closed == ["A"] && f.opened == ["A"])
@@ -507,7 +643,8 @@ func toggleKeepsSharedTimeoutAndDoesNotAutomaticallyRetry() async throws {
     func click(x: CGFloat, expectedRequests: Int) async throws {
         host.layoutSubtreeIfNeeded()
         for kind in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
-            let event = try #require(NSEvent.mouseEvent(with: kind, location: .init(x: x, y: height - 92),
+            let event = try #require(NSEvent.mouseEvent(with: kind, // The unsectioned first row sits directly below the power header.
+                location: .init(x: x, y: height - 66),
                 modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
                 windowNumber: panel.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 1))
             panel.sendEvent(event)

@@ -180,7 +180,7 @@ struct HeaderView: View {
     private var dotColor: Color {
         switch model.connection {
         case .connected: .green
-        case .connecting: .orange
+        case .connecting, .controlsUnavailable: .orange
         case .disconnected, .deviceNotFound: .secondary
         }
     }
@@ -189,6 +189,7 @@ struct HeaderView: View {
         switch model.connection {
         case .connected: tr("Connected")
         case .connecting: tr("Connecting...")
+        case .controlsUnavailable: tr("Controls unavailable")
         case .disconnected: tr("Disconnected")
         case .deviceNotFound: tr("No earbuds paired")
         }
@@ -244,6 +245,12 @@ struct OfflineCard: View {
                 if model.connection == .connecting {
                     ProgressView().controlSize(.small).accessibilityHidden(true)
                     Text(tr("Opening the earbud controls…")).font(.callout).foregroundStyle(.secondary)
+                } else if model.connection == .controlsUnavailable {
+                    Image(systemName: "headphones").font(.title2).foregroundStyle(.secondary)
+                    Text(tr("Bluetooth is connected, but earbud controls are unavailable."))
+                        .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                    Button(tr("Try again")) { model.reconnect() }
+                        .buttonStyle(.borderedProminent)
                 } else {
                     Image(systemName: "headphones").font(.title2).foregroundStyle(.secondary)
                     Text(model.connection == .deviceNotFound
