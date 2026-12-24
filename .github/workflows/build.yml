@@ -12,7 +12,7 @@ permissions:
 
 jobs:
   package:
-    runs-on: macos-15-intel
+    runs-on: macos-15
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
@@ -20,7 +20,7 @@ jobs:
           persist-credentials: false
       - name: Run Swift tests
         env:
-          # The hosted Intel runner aborts in Metal during SwiftUI bitmap rendering.
+          # Added because the hosted Intel runner aborted in Metal during SwiftUI bitmap rendering; not yet tried on Apple Silicon.
           REDMI_BUDS_BAR_SKIP_RENDER_TESTS: "1"
         run: swift test
       - name: Build and verify the universal app
