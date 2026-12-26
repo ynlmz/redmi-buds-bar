@@ -99,18 +99,6 @@ final class PanelController {
         }
         let hosting = NSHostingView(rootView: content)
         hosting.sizingOptions = []
-        hosting.autoresizingMask = [.width, .height]
-
-        let background = NSVisualEffectView()
-        background.material = .popover
-        background.blendingMode = .behindWindow
-        background.state = .active
-        background.wantsLayer = true
-        background.layer?.cornerRadius = Theme.panelCornerRadius
-        background.layer?.cornerCurve = .continuous
-        background.layer?.masksToBounds = true
-        hosting.frame = background.bounds
-        background.addSubview(hosting)
 
         let panel = PopupPanel(
             contentRect: NSRect(x: 0, y: 0, width: Theme.panelWidth, height: 200),
@@ -121,7 +109,7 @@ final class PanelController {
         panel.level = .popUpMenu
         panel.isReleasedWhenClosed = false
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
-        panel.contentView = background
+        panel.contentView = PanelBackdrop(content: hosting, cornerRadius: Theme.panelCornerRadius)
         return panel
     }
 
