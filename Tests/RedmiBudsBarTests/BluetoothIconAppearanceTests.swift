@@ -434,6 +434,8 @@ private func inkBounds(_ bitmap: NSBitmapImageRep, alpha: CGFloat = 0.55) throws
                 let style = variant.style
                 // Yield between AppKit renders so the app tests with independent timeouts
                 // can make progress on the main actor. Each render is synchronous.
+                // Those tests share the language, so hand it back while they run.
+                localizer.choice = original
                 await Task.yield()
                 localizer.choice = language
                 fixture.store.reset()
