@@ -73,3 +73,14 @@ import Testing
     #expect(direct == shortScreen)
     #expect(direct > 170 && direct < 270)
 }
+
+@Test func statusItemAnchorsThePanelOnlyOnceItIsInTheMenuBar() {
+    let screen = NSRect(x: 0, y: 0, width: 1728, height: 1117)
+    let second = NSRect(x: -1920, y: 200, width: 1920, height: 1080)
+    func item(y: CGFloat) -> NSRect { NSRect(x: 900, y: y, width: 30, height: 24) }
+    #expect(PanelController.isInMenuBar(item(y: 1085), of: screen))
+    #expect(PanelController.isInMenuBar(item(y: 1117), of: screen))  // automatically hidden menu bar
+    #expect(PanelController.isInMenuBar(item(y: 1256), of: second))
+    #expect(!PanelController.isInMenuBar(item(y: 0), of: screen))
+    #expect(!PanelController.isInMenuBar(item(y: -24), of: screen))
+}

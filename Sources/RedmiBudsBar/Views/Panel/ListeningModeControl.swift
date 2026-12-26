@@ -35,7 +35,7 @@ struct ListeningModeControl: View {
                 Image(systemName: mode.symbol)
                     .font(.system(size: 18, weight: .medium))
                     .foregroundStyle(isShown ? Theme.onSelection : .primary)
-                    .symbolEffect(.pulse, isActive: isShown && pending != nil && !reduceMotion)
+                    .symbolEffect(.pulse.wholeSymbol, isActive: isShown && pending != nil && !reduceMotion)
                     .frame(maxWidth: .infinity, minHeight: Self.trackHeight, maxHeight: Self.trackHeight)
                     .background {
                         if isShown {

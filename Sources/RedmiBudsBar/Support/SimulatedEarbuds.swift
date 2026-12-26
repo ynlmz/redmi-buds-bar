@@ -16,12 +16,16 @@ final class SimulatedEarbuds {
         var config: [ConfigCode: [UInt8]] = [
             .equalizerPreset: [EqualizerPreset.standard.rawValue],
             .equalizerCurve: curveData(.flat),
-            .gestures: TapType.allCases.flatMap { tap in
-                tap == .long ? [tap.rawValue, 6, 6] : [tap.rawValue, 1, 3]
-            },
+            .gestures: gestureData(longPress: .ambientSoundControl),
             .longGestures: [AmbientSoundCycle.all.rawValue, AmbientSoundCycle.noiseCancellingOff.rawValue],
             .autoAnswer: [0], .doubleConnection: [1], .adaptiveNoiseCancelling: [0], .adaptiveSound: [1],
         ]
+
+        static func gestureData(longPress: LongGestureAction) -> [UInt8] {
+            TapType.allCases.flatMap { tap in
+                tap == .long ? [tap.rawValue, longPress.rawValue, longPress.rawValue] : [tap.rawValue, 1, 3]
+            }
+        }
 
         static func curveData(_ curve: EqualizerCurve) -> [UInt8] {
             [UInt8](repeating: 0, count: 7) + zip(EqualizerCurve.bandFrequencies, curve.gains).flatMap { band, gain in

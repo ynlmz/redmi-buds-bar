@@ -23,12 +23,13 @@ enum PanelPage: Equatable {
     }
 }
 
-/// The panel always opens on the controls: battery and listening mode are why people open it.
+/// The panel opens on the controls: battery and listening mode are why people open it. Only an equalizer
+/// that is being edited stays open, because a click outside the panel must not discard an unsaved curve.
 @MainActor
 @Observable
 final class PanelNavigation {
     var page = PanelPage.controls
 
     func back() { page = page.parent ?? .controls }
-    func panelDidClose() { page = .controls }
+    func panelDidClose() { if page != .equalizerEditor { page = .controls } }
 }

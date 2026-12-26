@@ -29,6 +29,7 @@ extension AppServices {
         var hardware = SimulatedEarbuds.Hardware()
         hardware.name = "REDMI Buds 8"
         hardware.battery = [0x55, 0x3E, 0xDA]  // 85%, 62%, case 90% and charging
+        hardware.config[.gestures] = SimulatedEarbuds.Hardware.gestureData(longPress: .voiceAssistant)
         hardware.config[.equalizerPreset] = [EqualizerPreset.custom.rawValue]
         hardware.config[.equalizerCurve] = SimulatedEarbuds.Hardware.curveData(CustomEqualizerPreset.rock.curve)
         let earbuds = SimulatedEarbuds(hardware, latency: .milliseconds(120))
@@ -37,7 +38,12 @@ extension AppServices {
         let menu = BluetoothDeviceMenu(hasPowerHelper: { true }, runPower: { radio.isOn = $0; return true },
                                        pairedEndpoints: { radio.endpoints })
         return Self(makeModel: { withExtendedLifetime(earbuds) { earbuds.makeModel() } }, bluetoothMenu: menu,
-                    bluetoothStatus: status, didLaunch: { openPanel in Task { @MainActor in openPanel() } })
+                    bluetoothStatus: status, didLaunch: { openPanel in
+                        Task { @MainActor in
+                            try? await Task.sleep(for: .milliseconds(500))  // The status item needs its place first.
+                            openPanel()
+                        }
+                    })
     }
 
     @MainActor private final class SimulatedRadio {

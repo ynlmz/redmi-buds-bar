@@ -17,9 +17,9 @@ enum Theme {
     /// Behind text and glyphs in `onSelection`. macOS keeps this pair legible for every accent color.
     static let selection = Color(nsColor: .selectedContentBackgroundColor)
     static let onSelection = Color(nsColor: .alternateSelectedControlTextColor)
-    static let groupFill = Color(nsColor: .quinarySystemFill)
-    static let controlFill = Color(nsColor: .quaternarySystemFill)
-    static let trackFill = Color(nsColor: .tertiarySystemFill)
+    static let groupFill = Color(nsColor: .quaternarySystemFill)
+    static let controlFill = Color(nsColor: .tertiarySystemFill)
+    static let trackFill = Color(nsColor: .secondarySystemFill)
     /// The raised part of a neutral control, such as the selected segment.
     static let raisedFill = Color(nsColor: NSColor(name: nil) { appearance in
         appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? NSColor(white: 1, alpha: 0.2) : .white

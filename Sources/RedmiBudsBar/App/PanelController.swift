@@ -155,11 +155,19 @@ final class PanelController {
 
     private var anchor: Anchor? {
         if let frame = externalAnchor, let screen = Self.screen(containing: frame) { return (frame, screen) }
-        if let anchor = delegate.statusItemAnchor() { return anchor }
+        if let anchor = delegate.statusItemAnchor(),
+           let screen = anchor.screen ?? NSScreen.main, Self.isInMenuBar(anchor.frame, of: screen.frame) { return anchor }
         // Keep Finder reopen usable while the status item window is unavailable.
         guard let screen = NSScreen.main else { return nil }
         let frame = screen.visibleFrame
         return (NSRect(x: frame.midX, y: frame.maxY, width: 0, height: 0), screen)
+    }
+
+    /// macOS places a new status item shortly after launch. Until then its window sits at the bottom of the
+    /// screen, where the panel would have no room. An automatically hidden menu bar can be above the screen.
+    nonisolated static func isInMenuBar(_ frame: NSRect, of screen: NSRect) -> Bool {
+        let tallestMenuBar: CGFloat = 60
+        return frame.midY > screen.maxY - tallestMenuBar
     }
 
     private static func screen(containing frame: NSRect) -> NSScreen? {
