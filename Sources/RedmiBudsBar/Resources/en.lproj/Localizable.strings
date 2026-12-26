@@ -322,3 +322,4 @@
 "Bluetooth keyboard and mouse" = "Bluetooth keyboard and mouse";
 "Bluetooth game controller" = "Bluetooth game controller";
 "Bluetooth device" = "Bluetooth device";
+"Could not open the control channel (error %d)." = "Could not open the control channel (error %d).";

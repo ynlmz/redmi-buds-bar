@@ -38,7 +38,7 @@ public struct DeviceState: Equatable, Sendable {
             name = info.name ?? name
             firmware = info.firmware ?? firmware
             hardware = info.hardware ?? hardware
-            battery = info.battery
+            battery = info.battery ?? battery
         case .runInfo(let info):
             if info.hasNoiseModeReport { noiseMode = info.noiseMode }
             if let enabled = info.wearingDetectionEnabled { wearingDetection = enabled }

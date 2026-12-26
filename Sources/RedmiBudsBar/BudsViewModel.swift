@@ -2,7 +2,6 @@ import AppKit
 import BudsProtocol
 import Foundation
 import Observation
-@preconcurrency import UserNotifications
 
 @MainActor
 @Observable
@@ -61,7 +60,7 @@ final class BudsViewModel {
     static let selectedDeviceKey = "selectedDeviceAddress"
 
     /// Capabilities of the model resolved from the device name (the name reported by the earbuds wins).
-    var budsModel: BudsModel { BudsModel.resolve(name: state.name ?? deviceName) }
+    var budsModel: BudsModel { BudsModel.resolve(names: state.name, deviceName) }
 
     var noiseShortcutSupportedModes: [AmbientSoundMode]? {
         if connection == .connected { return budsModel.ambientSoundModes }
@@ -88,12 +87,14 @@ final class BudsViewModel {
     private var noiseModeTimeout: Task<Void, Never>?
     private var equalizerTimeout: Task<Void, Never>?
     private let disconnectWatch = DisconnectWatch()
-    private var lowBatteryMonitor = LowBatteryMonitor(threshold: 15)
+    private let lowBattery: LowBatteryNotifier
 
     init(transport: RFCOMMTransport = RFCOMMTransport(), monitorConnections: Bool = true,
          noiseShortcutPreferences: NoiseShortcutPreferences? = nil,
          environment: EarbudControlEnvironment? = nil,
+         lowBattery: LowBatteryNotifier? = nil,
          writeFrame: (([UInt8]) -> Bool)? = nil) {
+        self.lowBattery = lowBattery ?? LowBatteryNotifier()
         self.noiseShortcutPreferences = noiseShortcutPreferences ?? NoiseShortcutPreferences()
         let connections = environment ?? .system(transport)
         self.coordinator = ConnectionCoordinator(schedule: connections.schedule)
@@ -140,10 +141,17 @@ final class BudsViewModel {
         activeEpoch = epoch
         cancelConnect = environment.observeConnect { [weak self] in
             guard let self, self.activeEpoch == epoch else { return }
-            self.coordinator.connectedNotice()
+            self.earbudsDidConnect()
         }
         coordinator.start()
         attemptConnection(force: false)
+    }
+
+    /// Disconnecting from this app pauses retries, because service discovery could reopen the link.
+    /// Earbuds that come back on their own end that pause: someone started using them again.
+    private func earbudsDidConnect() {
+        if let selectedDeviceID, linkIsConnected?() == true { resumeAutomaticReconnect(id: selectedDeviceID) }
+        coordinator.connectedNotice()
     }
 
     private func listenForControlEvents() {
@@ -177,6 +185,7 @@ final class BudsViewModel {
         cancelConnect?()
         cancelConnect = nil
         disconnectWatch.clear()
+        stopFinding()
         closeControlChannel()
         shortcutChangePending = false
         resetControlChanges()
@@ -209,9 +218,11 @@ final class BudsViewModel {
         resumeAutomaticReconnect(id: id)
         UserDefaults.standard.set(id, forKey: Self.selectedDeviceKey)
         coordinator.reset()
+        stopFinding()
         closeControlChannel()
         resetControlChanges()
         disconnectWatch.clear()
+        lowBattery.reset()
         state = DeviceState()
         findingTarget = nil
         connection = .disconnected
@@ -221,6 +232,7 @@ final class BudsViewModel {
     func pauseAutomaticReconnect(id: String) {
         reconnectSuppressed.insert(id)
         guard id == selectedDeviceID else { return }
+        stopFinding()
         // Cancel service discovery before closing the classic link. SDP can itself open a link.
         closeControlChannel()
         resetControlChanges()
@@ -359,6 +371,9 @@ final class BudsViewModel {
             if pendingEqualizer != nil {
                 updated.equalizerPreset = state.equalizerPreset
                 updated.equalizerCurve = state.equalizerCurve
+            } else if updated.equalizerPreset != state.equalizerPreset || updated.equalizerCurve != state.equalizerCurve {
+                // The earbuds reported another equalizer since; the old failure no longer describes them.
+                equalizerChangeFailed = false
             }
         }
         if pendingEqualizer == nil && (updated.equalizerPreset != .custom
@@ -403,39 +418,8 @@ final class BudsViewModel {
             }
         }
         switch event {
-        case .status, .deviceInfo: checkLowBattery()
+        case .status, .deviceInfo: lowBattery.update(state.battery)
         default: break
-        }
-    }
-
-    // MARK: Low battery notification
-
-    static let lowBatteryDefaultsKey = "lowBatteryNotifications"
-
-    private var lowBatteryNotificationsEnabled: Bool {
-        UserDefaults.standard.object(forKey: Self.lowBatteryDefaultsKey) as? Bool ?? true
-    }
-
-    private func checkLowBattery() {
-        let low = lowBatteryMonitor.update(state.battery)
-        guard lowBatteryNotificationsEnabled, !low.isEmpty else { return }
-        for position in low {
-            let level = (position == .left ? state.battery.left : state.battery.right)?.percent ?? 0
-            let side = position == .left ? tr("Left") : tr("Right")
-            notify(title: tr("Low battery"), body: tr("%@ earbud is at %d%%.", side, level))
-        }
-    }
-
-    private func notify(title: String, body: String) {
-        // UNUserNotificationCenter requires a bundled app.
-        guard Bundle.main.bundleURL.pathExtension == "app" else { return }
-        let center = UNUserNotificationCenter.current()
-        center.requestAuthorization(options: [.alert, .sound]) { granted, _ in
-            guard granted else { return }
-            let content = UNMutableNotificationContent()
-            content.title = title
-            content.body = body
-            center.add(UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil))
         }
     }
 
@@ -466,8 +450,12 @@ final class BudsViewModel {
     // MARK: User actions (device-reported state remains authoritative)
 
     func setNoiseMode(_ mode: AmbientSoundMode) {
-        guard connection == .connected,
-              noiseModeChange.begin(mode, current: state.noiseMode) else { return }
+        guard connection == .connected else { return }
+        guard noiseModeChange.begin(mode, current: state.noiseMode) else {
+            // Choosing the active mode again accepts it, so an earlier failure is moot.
+            if noiseModeChange == .failed { noiseModeChange = .idle }
+            return
+        }
         guard run(.setNoiseMode(mode)) else {
             noiseModeChange.expire()
             if shortcutChangePending {
@@ -649,6 +637,11 @@ final class BudsViewModel {
             }
             commandError = nil
         }
+    }
+
+    /// The locating sound is loud and outlives the control channel. Stop it before letting go.
+    private func stopFinding() {
+        if findingTarget != nil, run(.stopFindEarbuds) { findingTarget = nil }
     }
 
     /// Refresh controls that can be displayed for the current device.

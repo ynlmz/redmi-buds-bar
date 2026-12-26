@@ -91,3 +91,31 @@ import BudsProtocol
     h.model.toggleFind(.right)
     #expect(h.model.findingTarget == nil && h.model.commandError != nil)
 }
+
+@Test @MainActor func choosingTheActiveNoiseModeDismissesAnEarlierFailure() {
+    let h = CommandHarness()
+    h.connect()
+    h.receive(Message(type: .response, opcode: .getDeviceRunInfo, sequence: 0, payload: [2, 9, 0]))
+    h.accept = false
+    h.model.setNoiseMode(.transparency)
+    #expect(h.model.noiseModeChange == .failed)
+    h.accept = true
+    h.frames.removeAll()
+    h.model.setNoiseMode(.off)
+    #expect(h.model.noiseModeChange == .idle && h.frames.isEmpty)
+}
+
+@Test @MainActor func aLaterEqualizerReportReplacesAnEarlierFailure() {
+    let h = CommandHarness()
+    h.connect()
+    h.accept = false
+    h.model.setEqualizerPreset(.treble)
+    #expect(h.model.equalizerChangeFailed)
+    h.accept = true
+    let unrelated = Message(type: .earbudsNotify, opcode: .notifyConfig, sequence: 1, payload: [3, 0, 3, 1])
+    h.receive(unrelated)
+    #expect(h.model.equalizerChangeFailed)
+    h.receive(Message(type: .earbudsNotify, opcode: .notifyConfig, sequence: 2,
+                      payload: [3, 0, 7, EqualizerPreset.bass.rawValue]))
+    #expect(h.model.state.equalizerPreset == .bass && !h.model.equalizerChangeFailed)
+}

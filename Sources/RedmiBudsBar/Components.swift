@@ -10,7 +10,7 @@ struct BatteryGauge: View {
     private var color: Color {
         guard let level else { return .secondary }
         if level.isCharging { return .green }
-        return level.percent <= 15 ? .red : Theme.accent
+        return level.isLow ? .red : Theme.accent
     }
 
     var body: some View {

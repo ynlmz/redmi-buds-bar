@@ -322,3 +322,4 @@
 "Bluetooth keyboard and mouse" = "Bluetooth klavye ve fare";
 "Bluetooth game controller" = "Bluetooth oyun kumandası";
 "Bluetooth device" = "Bluetooth aygıtı";
+"Could not open the control channel (error %d)." = "Kontrol kanalı açılamadı (hata %d).";

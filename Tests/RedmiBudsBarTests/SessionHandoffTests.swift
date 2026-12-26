@@ -15,7 +15,9 @@ import Testing
     var linked = true
     var onOpen: (() -> Void)?
     var onRelease: (() -> Void)?
-    var opens = 0, releases = 0, inventories = 0, writes = 0
+    var opens = 0, releases = 0, inventories = 0
+    var frames: [[UInt8]] = []
+    var writes: Int { frames.count }
     var connections: [() -> Void] = []
     var disconnects: [(String) -> Void] = []
     var removedConnect = 0, removedDisconnect = 0
@@ -40,8 +42,8 @@ import Testing
                 }, open: { [unowned self] _ in self.opens += 1; self.onOpen?() })]
             },
             releaseChannel: { [unowned self] in self.releases += 1; self.onRelease?() })
-        return BudsViewModel(transport: transport, environment: environment) { [unowned self] _ in
-            self.writes += 1; return true
+        return BudsViewModel(transport: transport, environment: environment) { [unowned self] frame in
+            self.frames.append(frame); return true
         }
     }()
 
@@ -251,6 +253,53 @@ import Testing
         h.fire()
         h.report()
         #expect(h.model.connection == .connected && h.opens == 2)
+    }
+
+    @Test func earbudsThatComeBackOnTheirOwnRegainControlsAfterADisconnectFromTheApp() {
+        let h = LoginSession()
+        _ = h.model
+        h.report()
+        h.model.pauseAutomaticReconnect(id: "buds")
+        h.linked = false
+        // Another pair connecting says nothing about the one that was disconnected here.
+        h.connections.last?()
+        h.fire()
+        #expect(h.model.connection == .disconnected && h.opens == 1)
+        // Opening the case or using System Settings links them again.
+        h.linked = true
+        h.connections.last?()
+        h.fire()
+        h.report()
+        #expect(h.opens == 2 && h.model.connection == .connected)
+    }
+
+    @Test func locatingSoundStopsBeforeTheControlChannelIsReleased() {
+        func stops(_ h: LoginSession) -> Int {
+            var decoder = FrameDecoder()
+            return h.frames.flatMap { decoder.feed($0) }
+                .filter { $0.opcode == .setConfig && $0.payload == [4, 0, 9, 0, FindTarget.both.rawValue] }.count
+        }
+        let releases: [(LoginSession) -> Void] = [
+            { $0.model.stopBackgroundReconnects() },
+            { $0.switchTo(false) },
+            { $0.model.pauseAutomaticReconnect(id: "buds") },
+        ]
+        for release in releases {
+            let h = LoginSession()
+            _ = h.model
+            h.report()
+            h.model.toggleFind(.left)
+            let before = stops(h)
+            h.onRelease = { #expect(stops(h) == before + 1) }
+            release(h)
+            #expect(h.releases == 1 && h.model.findingTarget == nil)
+            #expect(h.model.commandError == nil)
+        }
+        let quiet = LoginSession()
+        _ = quiet.model
+        quiet.report()
+        quiet.switchTo(false)
+        #expect(stops(quiet) == 0)
     }
 
     @Test(requiresPanelRendering) func unavailablePanelFitsAllLocalesWithoutLiveHardware() throws {

@@ -20,6 +20,15 @@ extension AmbientSoundMode {
     }
 }
 
+extension EarbudPosition {
+    var title: String {
+        switch self {
+        case .left: tr("Left")
+        case .right: tr("Right")
+        }
+    }
+}
+
 extension NoiseCancellingStrength {
     var title: String {
         switch self {

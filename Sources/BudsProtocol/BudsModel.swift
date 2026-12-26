@@ -174,6 +174,12 @@ public struct BudsModel: Equatable, Sendable {
         return genericFallback
     }
 
+    /// The first name that identifies a known model wins, so a renamed or unrecognized
+    /// name from one source never hides the capabilities the other one identifies.
+    public static func resolve(names: String?...) -> BudsModel {
+        names.lazy.compactMap { $0 }.map(resolve(name:)).first { $0.id != .generic } ?? genericFallback
+    }
+
     /// True for any device whose name starts with "Redmi Buds" (case-insensitive) or resolves to a known model.
     public static func isRedmiBuds(name: String?) -> Bool {
         guard let name else { return false }

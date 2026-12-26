@@ -104,11 +104,19 @@ public struct BatteryLevel: Equatable, Sendable {
         self.isCharging = isCharging
     }
 
-    /// Bit 7 is the charging flag, bits 0-6 the percentage. 0xFF means "unknown".
+    /// Bit 7 is the charging flag, bits 0-6 the percentage. 0xFF means "unknown"; any other
+    /// value above 100% is equally meaningless and must not reach the UI as a reading.
     public init?(raw: UInt8) {
-        guard raw != 0xFF else { return nil }
-        self.init(percent: Int(raw & 0x7F), isCharging: raw & 0x80 != 0)
+        let percent = Int(raw & 0x7F)
+        guard percent <= 100 else { return nil }
+        self.init(percent: percent, isCharging: raw & 0x80 != 0)
     }
+}
+
+extension BatteryLevel {
+    /// Shared by the warning color and the notification, so they never disagree.
+    public static let lowThreshold = 15
+    public var isLow: Bool { !isCharging && percent < Self.lowThreshold }
 }
 
 public struct BatteryStatus: Equatable, Sendable {

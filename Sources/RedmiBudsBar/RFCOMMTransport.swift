@@ -3,7 +3,7 @@ import BudsProtocol
 import IOBluetooth
 
 /// Thin IOBluetooth wrapper around the earbuds' RFCOMM control channel.
-/// Delegate callbacks are hopped to the main thread with `onMain`; all state is touched on the main thread.
+/// Delegate callbacks hop to the main queue in order; all state is touched on the main thread.
 final class RFCOMMTransport: NSObject, IOBluetoothRFCOMMChannelDelegate {
     enum Event {
         case opened
@@ -114,7 +114,7 @@ final class RFCOMMTransport: NSObject, IOBluetoothRFCOMMChannelDelegate {
         if status != kIOReturnSuccess || newChannel == nil {
             isOpening = false
             Log.transport.error("openRFCOMMChannelAsync failed: \(status)")
-            onEvent?(.failed("Could not open channel \(id) (IOReturn \(status))"))
+            onEvent?(.failed(tr("Could not open the control channel (error %d).", status)))
             return
         }
         channel = newChannel
@@ -148,11 +148,18 @@ final class RFCOMMTransport: NSObject, IOBluetoothRFCOMMChannelDelegate {
 
     // MARK: IOBluetoothRFCOMMChannelDelegate
 
-    func rfcommChannelOpenComplete(_ rfcommChannel: IOBluetoothRFCOMMChannel!, status error: IOReturn) {
+    /// Every callback takes the same FIFO hop. Handling some of them synchronously would let the
+    /// earbuds' first frame overtake the open completion, and its reply would be dropped.
+    /// Callbacks from a channel that has been replaced or closed are ignored.
+    private func enqueue(from source: IOBluetoothRFCOMMChannel?, _ work: @escaping (RFCOMMTransport) -> Void) {
         DispatchQueue.main.async { [weak self] in
-            guard let self, let rfcommChannel, rfcommChannel === self.channel else { return }
-            self.handleOpenComplete(status: error)
+            guard let self, let source, source === self.channel else { return }
+            work(self)
         }
+    }
+
+    func rfcommChannelOpenComplete(_ rfcommChannel: IOBluetoothRFCOMMChannel!, status error: IOReturn) {
+        enqueue(from: rfcommChannel) { $0.handleOpenComplete(status: error) }
     }
 
     private func handleOpenComplete(status error: IOReturn) {
@@ -163,26 +170,22 @@ final class RFCOMMTransport: NSObject, IOBluetoothRFCOMMChannelDelegate {
         } else {
             Log.transport.error("RFCOMM open failed: \(error)")
             channel = nil
-            onEvent?(.failed("RFCOMM open failed (IOReturn \(error))"))
+            onEvent?(.failed(tr("Could not open the control channel (error %d).", error)))
         }
     }
 
     func rfcommChannelData(_ rfcommChannel: IOBluetoothRFCOMMChannel!, data dataPointer: UnsafeMutableRawPointer!, length dataLength: Int) {
         // Copy now: the buffer is only valid during the callback.
         let bytes = [UInt8](UnsafeBufferPointer(start: dataPointer.assumingMemoryBound(to: UInt8.self), count: dataLength))
-        onMain { [self] in
-            guard let rfcommChannel, rfcommChannel === channel else { return }
-            onEvent?(.data(bytes))
-        }
+        enqueue(from: rfcommChannel) { $0.onEvent?(.data(bytes)) }
     }
 
     func rfcommChannelClosed(_ rfcommChannel: IOBluetoothRFCOMMChannel!) {
-        onMain { [self] in
-            guard let rfcommChannel, rfcommChannel === channel else { return }
+        enqueue(from: rfcommChannel) { transport in
             Log.transport.info("RFCOMM channel closed")
-            channel = nil
-            isOpening = false
-            onEvent?(.closed)
+            transport.channel = nil
+            transport.isOpening = false
+            transport.onEvent?(.closed)
         }
     }
 }

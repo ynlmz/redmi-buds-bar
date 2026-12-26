@@ -8,7 +8,7 @@ struct SettingsPage: View {
     let configuredShortcuts: Int
     let openShortcuts: () -> Void
     let openAppearance: () -> Void
-    @AppStorage(BudsViewModel.lowBatteryDefaultsKey) private var lowBattery = true
+    @AppStorage(LowBatteryNotifier.defaultsKey) private var lowBattery = true
     @State private var launchAtLogin = LaunchAtLogin.isEnabled
 
     var body: some View {
