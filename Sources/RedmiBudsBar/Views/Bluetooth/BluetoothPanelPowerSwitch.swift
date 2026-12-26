@@ -46,9 +46,13 @@ struct BluetoothPanelPowerSwitch: View {
                     .disabled(!state.canChange)
                     .accessibilityLabel(tr("Bluetooth power"))
             } else if case .badge(let observed) = state.presentation {
-                Label(observed.map { $0 ? tr("On") : tr("Off") } ?? tr("Unknown"), systemImage: "circle.fill")
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(observed == true ? Color.green : Color.secondary)
+                HStack(spacing: 5) {
+                    Circle().fill(observed == true ? Color.green : Color.secondary).frame(width: 7, height: 7)
+                    Text(observed.map { $0 ? tr("On") : tr("Off") } ?? tr("Unknown"))
+                }
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .accessibilityElement(children: .ignore)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 4)
                     .background(.primary.opacity(0.06), in: Capsule())

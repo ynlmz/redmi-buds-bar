@@ -29,7 +29,6 @@ struct SettingsPage: View {
                 RowDivider()
                 BluetoothPowerSetting().groupRow()
             }
-            if isUntestedModel { Note(text: tr("Support for this model has not been tested on hardware."), symbol: "info.circle") }
             RowGroup(title: tr("General")) {
                 AppLanguageSetting(localizer: .shared).groupRow()
                 RowDivider()
@@ -38,7 +37,12 @@ struct SettingsPage: View {
                 RowDivider()
                 launchSetting.groupRow()
             }
-            footer
+            VStack(alignment: .leading, spacing: 8) {
+                if isUntestedModel {
+                    Note(text: tr("Support for this model has not been tested on hardware."), symbol: "info.circle")
+                }
+                footer
+            }
         }
     }
 

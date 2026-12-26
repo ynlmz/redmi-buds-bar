@@ -295,8 +295,8 @@
 "Could not open the control channel (error %d)." = "Kontrol kanalı açılamadı (hata %d).";
 "%@ (⌘%@)" = "%@ (⌘%@)";
 "Changing…" = "Değiştiriliyor…";
-"Connected Devices" = "Bağlı aygıtlar";
-"Paired Devices" = "Eşlenmiş aygıtlar";
+"Connected devices" = "Bağlı aygıtlar";
+"Paired devices" = "Eşlenmiş aygıtlar";
 "Delete" = "Sil";
 "Deleted “%@”." = "“%@” silindi.";
 "Earbuds firmware %@" = "Kulaklık yazılımı %@";

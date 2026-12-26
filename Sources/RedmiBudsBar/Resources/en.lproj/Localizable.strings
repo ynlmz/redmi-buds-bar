@@ -295,8 +295,8 @@
 "Could not open the control channel (error %d)." = "Could not open the control channel (error %d).";
 "%@ (⌘%@)" = "%@ (⌘%@)";
 "Changing…" = "Changing…";
-"Connected Devices" = "Connected Devices";
-"Paired Devices" = "Paired Devices";
+"Connected devices" = "Connected devices";
+"Paired devices" = "Paired devices";
 "Delete" = "Delete";
 "Deleted “%@”." = "Deleted “%@”.";
 "Earbuds firmware %@" = "Earbuds firmware %@";

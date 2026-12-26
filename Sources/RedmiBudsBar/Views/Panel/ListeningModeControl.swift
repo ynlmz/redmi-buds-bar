@@ -1,15 +1,15 @@
 import BudsProtocol
 import SwiftUI
 
-/// The panel's main control: one track, one thumb. The thumb moves as soon as a mode is chosen and
-/// turns solid once the earbuds confirm it, so a slow or failed change is visible as such.
+/// The panel's main control: one track, one thumb. The thumb moves as soon as a mode is chosen.
+/// Earbuds usually confirm at once; only a slow change is shown as pending, so a normal one never flickers.
 struct ListeningModeControl: View {
     let modes: [AmbientSoundMode]
     let active: AmbientSoundMode?
     let pending: AmbientSoundMode?
     let select: (AmbientSoundMode) -> Void
-    @Namespace private var namespace
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var isSlow = false
 
     private static let trackHeight: CGFloat = 44
 
@@ -20,31 +20,32 @@ struct ListeningModeControl: View {
             }
         }
         .background(alignment: .top) {
+            SelectionThumb(index: (pending ?? active).flatMap(modes.firstIndex), count: modes.count) {
+                Capsule().fill(Theme.selection).opacity(isSlow ? 0.6 : 1).padding(3)
+            }
+            .frame(height: Self.trackHeight)
+        }
+        .background(alignment: .top) {
             Capsule().fill(Theme.controlFill).frame(height: Self.trackHeight)
         }
-        .animation(Theme.select(reduceMotion), value: pending ?? active)
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: pending == nil)
-        .disabled(pending != nil)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: isSlow)
+        .disabled(isSlow)
+        .task(id: pending) {
+            isSlow = false
+            guard pending != nil, (try? await Task.sleep(for: .milliseconds(400))) != nil else { return }
+            isSlow = true
+        }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(tr("Noise control"))
     }
 
     private func segment(_ mode: AmbientSoundMode, isShown: Bool) -> some View {
-        Button { select(mode) } label: {
+        Button { if pending == nil { select(mode) } } label: {
             VStack(spacing: 5) {
                 Image(systemName: mode.symbol)
                     .font(.system(size: 18, weight: .medium))
                     .foregroundStyle(isShown ? Theme.onSelection : .primary)
-                    .symbolEffect(.pulse.wholeSymbol, isActive: isShown && pending != nil && !reduceMotion)
                     .frame(maxWidth: .infinity, minHeight: Self.trackHeight, maxHeight: Self.trackHeight)
-                    .background {
-                        if isShown {
-                            Capsule().fill(Theme.selection)
-                                .opacity(pending == nil ? 1 : 0.6)
-                                .padding(3)
-                                .matchedGeometryEffect(id: "mode", in: namespace)
-                        }
-                    }
                     .accessibilityHidden(true)
                 Text(mode.title)
                     .font(.callout.weight(isShown ? .semibold : .regular))

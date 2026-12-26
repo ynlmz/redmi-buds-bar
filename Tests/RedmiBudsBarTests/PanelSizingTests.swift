@@ -43,9 +43,9 @@ import Testing
     var measured: CGFloat?
     let content = BluetoothPanelChrome(onHeight: { measured = $0 }) {
         Text("Bluetooth").font(.title3)
-        Text("Connected Devices")
+        Text("Connected devices")
         Text("Redmi Buds 6 Lite").frame(height: 40)
-        Text("Paired Devices")
+        Text("Paired devices")
         Text("Bluetooth Speaker").frame(height: 40)
         Divider()
         Text("Bluetooth Settings…")

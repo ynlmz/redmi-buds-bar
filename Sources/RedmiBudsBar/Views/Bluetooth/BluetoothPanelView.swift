@@ -35,8 +35,8 @@ struct BluetoothPanelView: View {
                     if controller.devices.isEmpty {
                         Text(tr("No paired devices")).foregroundStyle(.secondary).padding(.horizontal, 8)
                     }
-                    section(tr("Connected Devices"), devices.connected)
-                    section(tr("Paired Devices"), devices.paired)
+                    section(tr("Connected devices"), devices.connected)
+                    section(tr("Paired devices"), devices.paired)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .onGeometryChange(for: CGFloat.self) { $0.size.height.rounded(.up) } action: { height in

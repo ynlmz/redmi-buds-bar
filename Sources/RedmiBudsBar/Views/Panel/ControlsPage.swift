@@ -12,47 +12,49 @@ struct ControlsPage: View {
             if let error = model.commandError { Note(text: error, tone: .warning) }
             BatteryStrip(battery: model.state.battery)
             if model.budsModel.hasNoiseControl { ListeningModeSection(model: model) }
-            let items = items
-            if !items.isEmpty {
-                RowGroup {
-                    ForEach(items) { item in
-                        if item != items.first { RowDivider() }
-                        row(item)
-                    }
+            VStack(spacing: 8) {
+                group(pages, row: pageRow)
+                group(BudsToggle.allCases.filter { model.value(of: $0) != nil }) { toggle in
+                    SettingToggle(title: toggle.title, isOn: model.value(of: toggle) ?? false) { model.set(toggle, to: $0) }
+                        .groupRow()
                 }
             }
         }
     }
 
-    private enum Item: Hashable, Identifiable {
-        case page(PanelPage)
-        case toggle(BudsToggle)
-        var id: Self { self }
+    @ViewBuilder private func group<Item: Hashable, Row: View>(
+        _ items: [Item], @ViewBuilder row: @escaping (Item) -> Row
+    ) -> some View {
+        if !items.isEmpty {
+            RowGroup {
+                ForEach(items, id: \.self) { item in
+                    if item != items.first { RowDivider() }
+                    row(item)
+                }
+            }
+        }
     }
 
-    private var items: [Item] {
+    private var pages: [PanelPage] {
         let caps = model.budsModel
-        var items: [Item] = []
-        if caps.hasEqualizer { items.append(.page(.equalizer)) }
-        if caps.hasGestures, !model.state.gestures.isEmpty { items.append(.page(.gestures)) }
-        if caps.supportsFindDevice { items.append(.page(.find)) }
-        return items + BudsToggle.allCases.filter { model.value(of: $0) != nil }.map(Item.toggle)
+        var pages: [PanelPage] = []
+        if caps.hasEqualizer { pages.append(.equalizer) }
+        if caps.hasGestures, !model.state.gestures.isEmpty { pages.append(.gestures) }
+        if caps.supportsFindDevice { pages.append(.find) }
+        return pages
     }
 
-    @ViewBuilder private func row(_ item: Item) -> some View {
-        switch item {
-        case .page(.equalizer):
+    @ViewBuilder private func pageRow(_ page: PanelPage) -> some View {
+        switch page {
+        case .equalizer:
             NavigationRow(title: tr("Equalizer"), symbol: "slider.vertical.3",
                           value: activeEqualizer, identifier: "open-equalizer") { navigate(.equalizer) }
-        case .page(.gestures):
+        case .gestures:
             NavigationRow(title: tr("Gestures"), symbol: "hand.tap", identifier: "open-gestures") { navigate(.gestures) }
-        case .page(let page):
+        default:
             NavigationRow(title: tr("Find my earbuds"), symbol: "speaker.wave.2",
                           value: model.findingTarget == nil ? nil : tr("Playing sound"),
                           identifier: "open-find") { navigate(page) }
-        case .toggle(let toggle):
-            SettingToggle(title: toggle.title, isOn: model.value(of: toggle) ?? false) { model.set(toggle, to: $0) }
-                .groupRow()
         }
     }
 }
@@ -91,6 +93,6 @@ private struct ListeningModeSection: View {
             SegmentedControl(options: options.contains(selection) ? options : options + [selection],
                              selection: selection, title: { $0[keyPath: label] }, onSelect: set)
         }
-        .disabled(model.noiseModeChange.pending != nil)
+        .allowsHitTesting(model.noiseModeChange.pending == nil)
     }
 }
