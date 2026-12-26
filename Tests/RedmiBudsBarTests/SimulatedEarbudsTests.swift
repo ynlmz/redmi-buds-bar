@@ -1,3 +1,4 @@
+#if DEBUG  // SimulatedEarbuds is not part of release builds.
 import BudsProtocol
 import Foundation
 import Testing
@@ -62,3 +63,4 @@ import Testing
         #expect(double.right == GestureAction.nextTrack.rawValue)
     }
 }
+#endif

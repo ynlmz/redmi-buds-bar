@@ -211,14 +211,17 @@ struct MenuField<Value: Hashable, Options: View>: View {
                 .pickerStyle(.inline)
         } label: {
             HStack(spacing: 4) {
-                Text(verbatim: value).lineLimit(1).truncationMode(.tail)
+                // Two lines: in some languages the options differ only in their last word.
+                Text(verbatim: value).lineLimit(2).multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
                 Image(systemName: "chevron.up.chevron.down")
                     .font(.system(size: 9, weight: .semibold))
                     .foregroundStyle(.secondary)
             }
             .padding(.horizontal, 10)
-            .frame(maxWidth: .infinity, minHeight: 28)
+            .padding(.vertical, 4)
+            .frame(maxWidth: .infinity, minHeight: 28, maxHeight: .infinity)
             .contentShape(Rectangle())
         }
         .menuStyle(.button)

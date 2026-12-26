@@ -40,7 +40,7 @@ struct GesturesPage: View {
     private func row<Content: View>(_ title: String, @ViewBuilder pickers: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title).accessibilityAddTraits(.isHeader)
-            HStack(spacing: 8, content: pickers)
+            HStack(spacing: 8, content: pickers).fixedSize(horizontal: false, vertical: true)
         }
     }
 

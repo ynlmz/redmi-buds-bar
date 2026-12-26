@@ -32,7 +32,7 @@ struct FindPage: View {
             .foregroundStyle(playing ? .white : .primary)
             .frame(maxWidth: .infinity, minHeight: 76)
         }
-        .buttonStyle(QuietButtonStyle(radius: Theme.groupRadius, fill: playing ? .red : Theme.controlFill))
+        .buttonStyle(QuietButtonStyle(radius: Theme.groupRadius, fill: playing ? Theme.alert : Theme.controlFill))
         .accessibilityLabel(playing ? tr("Stop") : tr("Play a sound: %@", title))
     }
 }

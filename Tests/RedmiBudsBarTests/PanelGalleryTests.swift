@@ -1,3 +1,4 @@
+#if DEBUG  // SimulatedEarbuds is not part of release builds.
 import AppKit
 import BudsProtocol
 import SwiftUI
@@ -117,3 +118,4 @@ import Testing
         }
     }
 }
+#endif
