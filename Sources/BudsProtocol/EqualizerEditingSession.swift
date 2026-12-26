@@ -12,6 +12,14 @@ public struct EqualizerEditingSession: Equatable, Sendable {
             case .saved(let preset): preset.curve
             }
         }
+
+        /// Whether the earbuds report this equalizer. Another app or phone may have changed it since the request.
+        public func isActive(in state: DeviceState) -> Bool {
+            switch self {
+            case .firmware(let preset): state.equalizerPreset == preset
+            case .custom, .saved: state.equalizerPreset == .custom && state.equalizerCurve == startingCurve
+            }
+        }
     }
 
     public let original: Target

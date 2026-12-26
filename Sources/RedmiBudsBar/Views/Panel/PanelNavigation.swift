@@ -31,5 +31,7 @@ final class PanelNavigation {
     var page = PanelPage.controls
 
     func back() { page = page.parent ?? .controls }
+    /// The edited equalizer is gone, so there is no reason left to open the panel anywhere but the controls.
+    func editorDidClose() { if page == .equalizerEditor { page = .controls } }
     func panelDidClose() { if page != .equalizerEditor { page = .controls } }
 }

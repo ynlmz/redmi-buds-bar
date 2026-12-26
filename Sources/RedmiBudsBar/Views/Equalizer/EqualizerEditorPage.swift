@@ -37,7 +37,7 @@ struct EqualizerEditorPage: View {
                 Note(text: tr("Earbuds didn’t confirm the equalizer change."), tone: .warning)
                 Spacer(minLength: 0)
                 Button(tr("Retry")) { send(target) }.controlSize(.small)
-            } else if session.requestedTarget != nil {
+            } else if session.requestedTarget?.isActive(in: model.state) == true {
                 Note(text: tr("Active on earbuds"), symbol: "checkmark.circle")
             } else if case .firmware = session.original {
                 Note(text: tr("Sliders start flat. Edits apply live."))

@@ -38,6 +38,15 @@ final class EqualizerWorkspace {
         library = stored ?? EqualizerPresetLibrary()
     }
 
+    /// A live draft edits the earbuds it was opened on, and its original is theirs. It means nothing once
+    /// their control session ends. A copy does not depend on them and stays. Returns whether one was dropped.
+    @discardableResult
+    func discardLiveDraft() -> Bool {
+        guard draft?.session.isLive == true else { return false }
+        draft = nil
+        return true
+    }
+
     /// Returns a message for the user if the preset could not be saved.
     func save(_ name: String, curve: EqualizerCurve) -> String? {
         do {

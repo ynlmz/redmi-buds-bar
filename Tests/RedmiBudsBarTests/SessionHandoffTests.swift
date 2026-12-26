@@ -13,6 +13,8 @@ import Testing
     var foreground: Bool
     var paired = true
     var linked = true
+    var deviceID = "buds"
+    var alerts: [LowBatteryNotifier.Alert] = []
     var onOpen: (() -> Void)?
     var onRelease: (() -> Void)?
     var opens = 0, releases = 0, inventories = 0
@@ -34,7 +36,7 @@ import Testing
             paired: { [unowned self] in
                 self.inventories += 1
                 guard self.paired else { return [] }
-                let candidate = DeviceCandidate(id: "buds", name: "Redmi Buds 6 Lite", isConnected: self.linked)
+                let candidate = DeviceCandidate(id: self.deviceID, name: "Redmi Buds 6 Lite", isConnected: self.linked)
                 return [.init(candidate: candidate, isConnected: { [unowned self] in self.linked },
                               observeDisconnect: { [unowned self] callback in
                     self.disconnects.append(callback)
@@ -42,7 +44,8 @@ import Testing
                 }, open: { [unowned self] _ in self.opens += 1; self.onOpen?() })]
             },
             releaseChannel: { [unowned self] in self.releases += 1; self.onRelease?() })
-        return BudsViewModel(transport: transport, environment: environment) { [unowned self] frame in
+        let lowBattery = LowBatteryNotifier(isEnabled: { true }) { [unowned self] in self.alerts.append($0) }
+        return BudsViewModel(transport: transport, environment: environment, lowBattery: lowBattery) { [unowned self] frame in
             self.frames.append(frame); return true
         }
     }()
@@ -56,9 +59,9 @@ import Testing
     func wake() { center.post(name: NSWorkspace.didWakeNotification, object: nil) }
     var pending: [TimeInterval] { clock.jobs.filter { !$0.cancelled }.map(\.seconds) }
     func fire() { clock.jobs.first(where: { !$0.cancelled })?.fire() }
-    func report() {
+    func report(left: UInt8 = 85) {
         transport.onEvent?(.data(Message(type: .response, opcode: .getDeviceInfo, sequence: 0,
-                                         payload: [4, 7, 85, 86, 90]).encode()))
+                                         payload: [4, 7, left, 86, 90]).encode()))
         transport.onEvent?(.data(Message(type: .response, opcode: .getDeviceRunInfo, sequence: 1,
                                          payload: [2, 9, AmbientSoundMode.off.rawValue]).encode()))
     }
@@ -273,11 +276,35 @@ import Testing
         #expect(h.opens == 2 && h.model.connection == .connected)
     }
 
+    @Test func anotherPairChosenAutomaticallyHasItsOwnLowBatteryHistory() {
+        let h = LoginSession()
+        _ = h.model
+        func reconnect(as id: String) {
+            h.linked = false
+            h.disconnects.last?(h.deviceID)
+            #expect(h.model.connection == .disconnected)
+            h.deviceID = id
+            h.linked = true
+            h.connections.last?()
+            h.fire()
+            h.report(left: 10)
+            #expect(h.model.connection == .connected && h.model.selectedDeviceID == id)
+        }
+        h.report(left: 10)
+        #expect(h.alerts.count == 1)
+        reconnect(as: "buds") // the same discharge is not announced twice
+        #expect(h.alerts.count == 1)
+        reconnect(as: "other")
+        #expect(h.alerts.count == 2)
+    }
+
     @Test func locatingSoundStopsBeforeTheControlChannelIsReleased() {
         func stops(_ h: LoginSession) -> Int {
+            let stop: [UInt8] = [4, 0, 9, 0, FindTarget.both.rawValue]
             var decoder = FrameDecoder()
-            return h.frames.flatMap { decoder.feed($0) }
-                .filter { $0.opcode == .setConfig && $0.payload == [4, 0, 9, 0, FindTarget.both.rawValue] }.count
+            var messages: [Message] = []
+            for frame in h.frames { messages += decoder.feed(frame) }
+            return messages.filter { $0.opcode == .setConfig && $0.payload == stop }.count
         }
         let releases: [(LoginSession) -> Void] = [
             { $0.model.stopBackgroundReconnects() },

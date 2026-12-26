@@ -52,6 +52,40 @@ import Testing
         #expect(earbuds.hardware.config[.equalizerPreset] == [EqualizerPreset.custom.rawValue])
     }
 
+    @Test func endedControlSessionDiscardsALiveEqualizerEditButKeepsACopy() throws {
+        let suite = "live-draft-" + UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        for isLive in [true, false] {
+            let (earbuds, model) = Self.connected()
+            let workspace = EqualizerWorkspace(defaults: defaults)
+            var ended = 0
+            model.controlSessionDidEnd = { ended += 1; workspace.discardLiveDraft() }
+            workspace.draft = .init(title: "Rock", suggestedName: "",
+                                    session: .init(original: .custom(CustomEqualizerPreset.rock.curve), isLive: isLive))
+            model.refresh()
+            earbuds.deliver()
+            #expect(ended == 0 && workspace.draft != nil)
+            model.pauseAutomaticReconnect(id: "simulated")
+            #expect(ended == 1 && (workspace.draft == nil) == isLive)
+        }
+    }
+
+    @Test func editedEqualizerIsActiveOnlyWhileTheEarbudsReportIt() {
+        var hardware = SimulatedEarbuds.Hardware()
+        hardware.name = "REDMI Buds 8"
+        let (earbuds, model) = Self.connected(hardware)
+        let edited = EqualizerEditingSession.Target.custom(CustomEqualizerPreset.night.curve)
+        #expect(!edited.isActive(in: model.state))
+        model.applyCustomCurve(CustomEqualizerPreset.night.curve)
+        earbuds.deliver()
+        #expect(edited.isActive(in: model.state))
+        model.setEqualizerPreset(.voice) // stands in for a change made on the phone
+        earbuds.deliver()
+        #expect(!edited.isActive(in: model.state))
+        #expect(EqualizerEditingSession.Target.firmware(.voice).isActive(in: model.state))
+    }
+
     @Test func gestureChangeKeepsTheOtherEarbudsAssignment() throws {
         let (earbuds, model) = Self.connected()
         model.refresh()

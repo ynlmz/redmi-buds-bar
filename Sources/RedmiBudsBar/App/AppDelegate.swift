@@ -29,6 +29,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         model = services.makeModel()
         model.shortcutFeedback = { [weak self] in self?.shortcutFeedback.show($0) }
+        model.controlSessionDidEnd = { [weak self] in
+            guard let self, self.equalizer.discardLiveDraft() else { return }
+            self.navigation.editorDidClose()
+        }
         statusItem = makeStatusItem()
         panel = makePanel()
         connectBluetooth()

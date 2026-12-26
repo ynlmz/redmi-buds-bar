@@ -18,6 +18,7 @@ final class BudsViewModel {
         didSet {
             guard connection != oldValue else { return }
             coordinator.stateChanged(connection)
+            if oldValue == .connected { controlSessionDidEnd?() }
         }
     }
     private(set) var state = DeviceState()
@@ -33,6 +34,8 @@ final class BudsViewModel {
     let noiseShortcutPreferences: NoiseShortcutPreferences
     private var shortcutChangePending = false
     var shortcutFeedback: ((String) -> Void)?
+    /// The earbuds, or another pair, may hold different settings when controls come back.
+    var controlSessionDidEnd: (() -> Void)?
     private var equalizer = EqualizerChange()
     var equalizerChangeFailed: Bool { equalizer.failed }
     var confirmedPersonalPresetID: UUID? { equalizer.confirmedPersonalID }
@@ -202,7 +205,6 @@ final class BudsViewModel {
         closeControlChannel()
         resetControlChanges()
         disconnectWatch.clear()
-        lowBattery.reset()
         state = DeviceState()
         findingTarget = nil
         connection = .disconnected
@@ -254,6 +256,7 @@ final class BudsViewModel {
             connection = .deviceNotFound
             return
         }
+        if choice.id != selectedDeviceID { lowBattery.reset() }
         selectedDeviceID = choice.id
         deviceName = choice.name
         linkIsConnected = endpoint.isConnected

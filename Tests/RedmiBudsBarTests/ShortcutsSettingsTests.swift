@@ -18,6 +18,12 @@ import Testing
     navigation.page = .equalizerEditor
     navigation.panelDidClose()
     #expect(navigation.page == .equalizerEditor)  // an unsaved curve is still there on return
+    navigation.page = .equalizerEditor
+    navigation.editorDidClose()
+    #expect(navigation.page == .controls)
+    navigation.page = .settings
+    navigation.editorDidClose()
+    #expect(navigation.page == .settings)
 }
 
 @Test func shortcutsAndAccessibleControlsAreTranslatedForEverySupportedLanguage() throws {
