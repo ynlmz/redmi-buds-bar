@@ -31,18 +31,18 @@ struct NoiseShortcutCycleSetting: View {
                         ForEach(available, id: \.self) { mode in
                             checkbox(for: mode, selected: active.contains(mode), supported: available)
                         }
-                        note(tr("Keep at least two modes selected."))
+                        Note(text: tr("Keep at least two modes selected."))
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.leading, 12)
                     .padding(.top, 8)
                 }
-                if !valid { note(tr("The selected modes aren't available on these earbuds.")) }
+                if !valid { Note(text: tr("The selected modes aren't available on these earbuds."), tone: .warning) }
             } else {
-                note(tr("These earbuds don't support switching between two noise modes."))
+                Note(text: tr("These earbuds don't support switching between two noise modes."))
             }
         } else {
-            note(tr("Connect your earbuds to choose modes."))
+            Note(text: tr("Connect your earbuds to choose modes."))
         }
     }
 
@@ -52,17 +52,12 @@ struct NoiseShortcutCycleSetting: View {
             get: { preferences.cycle.selectedModes.contains(mode) },
             set: { preferences.setMode(mode, selected: $0, supportedModes: supported) }
         )) {
-            Text(mode.title).font(.callout)
+            Text(mode.title)
         }
         .toggleStyle(.checkbox)
         .controlSize(.small)
         .disabled(locked)
         .accessibilityHint(locked ? tr("Keep at least two modes selected.") : "")
         .accessibilityIdentifier("noise-cycle-mode-\(mode.rawValue)")
-    }
-
-    private func note(_ text: String) -> some View {
-        Text(text).font(.caption).foregroundStyle(.secondary)
-            .fixedSize(horizontal: false, vertical: true)
     }
 }

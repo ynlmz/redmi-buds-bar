@@ -11,9 +11,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var panel: PanelController!
     private let shortcuts = GlobalShortcuts(registrar: CarbonShortcutRegistrar())
     private let shortcutFeedback = ShortcutFeedbackPanel()
-    private let bluetoothStatus = NativeBluetoothStatus()
-    private let bluetoothMenu = BluetoothDeviceMenu()
+    private let services = AppServices.current
+    private var bluetoothStatus: NativeBluetoothStatus { services.bluetoothStatus }
+    private var bluetoothMenu: BluetoothDeviceMenu { services.bluetoothMenu }
     private let bluetoothAppearance = BluetoothIconAppearanceStore()
+    private let navigation = PanelNavigation()
+    private let equalizer = EqualizerWorkspace()
     private var launchPanelURL: URL?
 
     // MARK: Application lifecycle
@@ -24,7 +27,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        model = BudsViewModel()
+        model = services.makeModel()
         model.shortcutFeedback = { [weak self] in self?.shortcutFeedback.show($0) }
         statusItem = makeStatusItem()
         panel = makePanel()
@@ -34,7 +37,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         updateStatusItem()
         observeModel()
         observePreferences()
-        LaunchAtLogin.applyDefaultOnFirstRun()
+        services.didLaunch { [weak self] in self?.panel.open() }
         if let url = launchPanelURL {
             launchPanelURL = nil
             handlePanelURL(url)
@@ -81,8 +84,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             makeContent: { [unowned self] mode, onHeight in
                 switch mode {
                 case .buds:
-                    AnyView(PanelView(model: model, shortcuts: shortcuts, deviceMenu: bluetoothMenu,
-                                      bluetoothAppearance: bluetoothAppearance, onContentHeightChange: onHeight))
+                    AnyView(PanelView(
+                        content: PanelContent(model: model, navigation: navigation, equalizer: equalizer,
+                                              shortcuts: shortcuts, deviceMenu: bluetoothMenu,
+                                              bluetoothAppearance: bluetoothAppearance),
+                        onContentHeightChange: onHeight))
                 case .bluetooth:
                     AnyView(BluetoothPanelView(controller: bluetoothMenu, model: model, onHeight: onHeight))
                 }
@@ -95,6 +101,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             didClose: { [weak self] mode in
                 self?.shortcuts.cancelRecording()
                 self?.bluetoothAppearance.cancelColorPreview()
+                self?.navigation.panelDidClose()
                 if mode == .bluetooth { self?.bluetoothMenu.panelDidClose() }
             },
             handleKey: { [weak self] event in

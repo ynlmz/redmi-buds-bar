@@ -8,63 +8,78 @@ struct BluetoothPanelView: View {
     @AppStorage(Blueutil.preferenceKey) private var experimentalPower = false
 
     var body: some View {
-        let devices = BluetoothMenuDevice.menuOrder(controller.devices)
+        let devices = BluetoothMenuDevice.groups(controller.devices)
         let helperAvailable = experimentalPower && controller.helperAvailable
         let powerState = BluetoothPanelPowerState(observed: controller.powered, optedIn: experimentalPower, helperAvailable: helperAvailable,
             powerPending: controller.powerControl.target != nil, devicePending: controller.requests.pending != nil)
         BluetoothPanelChrome(onHeight: onHeight) {
             HStack {
-                Text(tr("Bluetooth")).font(.title3.weight(.semibold))
+                Text(tr("Bluetooth")).font(.title3.weight(.semibold)).accessibilityAddTraits(.isHeader)
                 Spacer()
                 BluetoothPanelPowerSwitch(state: powerState) { desired in
                     if let requested = powerState.request(for: desired) { controller.changePower(requested) }
                 }
             }
             if experimentalPower && !helperAvailable {
-                Text(tr("Experimental power control requires blueutil. Use Bluetooth Settings instead."))
-                    .font(.caption).foregroundStyle(.secondary)
+                Note(text: tr("Experimental power control requires blueutil. Use Bluetooth Settings instead."), symbol: "info.circle")
             }
             if let error = controller.powerControl.failure {
-                Text(error == .helper ? tr("Bluetooth power command failed. Use Bluetooth Settings.")
-                     : tr("The Mac did not confirm the change. Check Bluetooth Settings."))
-                    .font(.caption).foregroundStyle(.secondary)
+                Note(text: error == .helper ? tr("Bluetooth power command failed. Use Bluetooth Settings.")
+                     : tr("The Mac did not confirm the change. Check Bluetooth Settings."), tone: .warning)
             }
             if let failure = controller.requests.failure {
-                Text(tr("Could not change connection for %@.", failure))
-                    .font(.caption).foregroundStyle(.secondary)
+                Note(text: tr("Could not change connection for %@.", failure), tone: .warning)
             }
             ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    if devices.isEmpty {
-                        Text(tr("No paired devices")).font(.callout).foregroundStyle(.secondary)
-                    } else {
-                        ForEach(devices) { device in
-                            row(device)
-                        }
+                VStack(alignment: .leading, spacing: 10) {
+                    if controller.devices.isEmpty {
+                        Text(tr("No paired devices")).foregroundStyle(.secondary).padding(.horizontal, 8)
                     }
+                    section(tr("Connected Devices"), devices.connected)
+                    section(tr("Paired Devices"), devices.paired)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .onGeometryChange(for: CGFloat.self) { $0.size.height.rounded(.up) } action: { height in
                     listHeight = height
                 }
-            }.frame(height: min(listHeight, 305)).scrollBounceBehavior(.basedOnSize)
-            Divider()
-            HStack {
-                Button { controller.showSettings() } label: {
-                    Label(tr("Bluetooth Settings…"), systemImage: "gearshape")
-                }.buttonStyle(.plain).foregroundStyle(Color.accentColor)
-                Spacer()
-                Button { controller.showBuds() } label: {
-                    Image(systemName: "earbuds").font(.callout)
-                }.buttonStyle(.plain)
-                    .accessibilityLabel(tr("Open RedmiBudsBar"))
-                    .help(tr("Open RedmiBudsBar"))
             }
+            .frame(height: min(listHeight, 330))
+            .scrollBounceBehavior(.basedOnSize)
+            .padding(.horizontal, -8)
+            Divider()
+            VStack(spacing: 0) {
+                footerRow(tr("Bluetooth Settings…"), symbol: "gearshape", action: controller.showSettings)
+                footerRow(tr("Open RedmiBudsBar"), symbol: "earbuds", action: controller.showBuds)
+            }
+            .padding(.horizontal, -8)
+            .padding(.vertical, -4)
         }
         .environment(\.locale, Localizer.shared.locale)
     }
 
     @State private var listHeight: CGFloat = 160
+
+    @ViewBuilder private func section(_ title: String, _ devices: [BluetoothMenuDevice]) -> some View {
+        if !devices.isEmpty {
+            VStack(alignment: .leading, spacing: 4) {
+                SectionTitle(title).padding(.horizontal, 8)
+                VStack(spacing: 0) { ForEach(devices) { row($0) } }
+            }
+        }
+    }
+
+    private func footerRow(_ title: String, symbol: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 10) {
+                Image(systemName: symbol).foregroundStyle(.secondary).frame(width: 28).accessibilityHidden(true)
+                Text(title)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 8)
+            .frame(minHeight: 28)
+        }
+        .buttonStyle(QuietButtonStyle(radius: 8))
+    }
 
     @ViewBuilder private func row(_ device: BluetoothMenuDevice) -> some View {
         let changing = controller.requests.pending?.id == device.id
@@ -78,7 +93,7 @@ struct BluetoothPanelView: View {
             } label: {
                 BluetoothPanelDeviceRow(device: device, changing: changing, battery: battery)
             }
-            .buttonStyle(BluetoothRowStyle())
+            .buttonStyle(QuietButtonStyle(radius: 8))
             .disabled(!controller.canToggleMenuDevice(id: device.id))
             .accessibilityLabel(Text(device.name))
             .accessibilityValue(Text(value))
@@ -93,9 +108,10 @@ struct BluetoothPanelView: View {
 
     private func batteryPresentation(_ device: BluetoothMenuDevice) -> BluetoothPanelBattery? {
         guard device.connected, model.connection == .connected, device.id == model.selectedDeviceID,
-              let left = model.state.battery.left?.percent,
-              let right = model.state.battery.right?.percent else { return nil }
-        return BluetoothPanelBattery(left: left, right: right)
+              let lowest = model.state.battery.lowestEarbudPercent else { return nil }
+        // One earbud can stay in the case and report nothing. Show the one that does.
+        return BluetoothPanelBattery(left: model.state.battery.left?.percent ?? lowest,
+                                     right: model.state.battery.right?.percent ?? lowest)
     }
 }
 
@@ -124,18 +140,12 @@ struct BluetoothPanelDeviceRow: View {
     var body: some View {
         HStack(spacing: 10) {
             Image(systemName: device.kind.symbol)
-                .font(.callout.weight(.semibold))
-                .foregroundStyle(device.connected ? Color.accentColor : Color.secondary)
-                .frame(width: 30, height: 30)
-                .background {
-                    if device.connected {
-                        Circle().fill(Color.accentColor.opacity(0.12))
-                        Circle().strokeBorder(Color.accentColor, lineWidth: 1.5)
-                    }
-                }
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(device.connected ? Theme.onSelection : .primary)
+                .frame(width: 28, height: 28)
+                .background(device.connected ? Theme.selection : Theme.controlFill, in: Circle())
                 .accessibilityHidden(true)
             Text(device.name)
-                .font(.callout.weight(device.connected ? .semibold : .regular))
                 .lineLimit(1)
                 .truncationMode(.tail)
                 .help(device.name)
@@ -144,29 +154,13 @@ struct BluetoothPanelDeviceRow: View {
                 ProgressView().controlSize(.small).accessibilityHidden(true)
             } else if let battery {
                 Label(battery.label, systemImage: battery.symbol)
-                    .font(.caption.monospacedDigit()).foregroundStyle(.secondary).fixedSize()
+                    .font(.callout.monospacedDigit()).foregroundStyle(.secondary).fixedSize()
                     .accessibilityHidden(true)
             }
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 4)
         .contentShape(Rectangle())
-    }
-}
-
-private struct BluetoothRowStyle: ButtonStyle {
-    @Environment(\.isEnabled) private var enabled
-    @State private var hovered = false
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .background {
-                if enabled && (hovered || configuration.isPressed) {
-                    RoundedRectangle(cornerRadius: 8)
-                        .fill(.primary.opacity(configuration.isPressed ? 0.13 : 0.07))
-                }
-            }
-            .onHover { hovered = $0 }
     }
 }
 

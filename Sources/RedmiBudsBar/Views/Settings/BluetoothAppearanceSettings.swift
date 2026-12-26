@@ -18,49 +18,42 @@ struct BluetoothAppearanceSettings: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(tr("Bluetooth icon appearance")).font(.title3.weight(.semibold))
-                    .accessibilityAddTraits(.isHeader)
-                Text(tr("Changes appear in the menu bar as you make them."))
-                    .font(.caption).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }.padding(.horizontal, 2)
-
-            Card(title: tr("Live preview")) {
+        VStack(alignment: .leading, spacing: Theme.sectionSpacing) {
+            RowGroup(title: tr("Live preview")) {
                 HStack(alignment: .top, spacing: 6) {
                     ForEach(BluetoothIconState.allCases) { state in
                         BluetoothIconPreview(state: state, look: store.displayedLook(for: state),
                                              size: store.value.size, batteryStyle: batteryStyle)
                     }
                 }
+                .padding(Theme.rowInset)
             }
 
-            Card {
+            RowGroup {
                 VStack(alignment: .leading, spacing: 5) {
-                    Text(tr("Style")).font(.callout).accessibilityHidden(true)
-                    Picker(tr("Style"), selection: Binding(get: { store.value.style }, set: { style in
+                    Text(tr("Style")).accessibilityHidden(true)
+                    SegmentedControl(options: BluetoothIconStyle.allCases, selection: store.value.style, title: \.title) { style in
                         editingState = nil
                         store.selectStyle(style)
-                    })) {
-                        ForEach(BluetoothIconStyle.allCases) { style in
-                            Text(style.title).tag(style)
-                        }
                     }
-                    .pickerStyle(.segmented).labelsHidden()
+                    .accessibilityElement(children: .contain)
+                    .accessibilityLabel(tr("Style"))
                     .accessibilityIdentifier("bluetooth-icon-style")
                 }
-                Divider()
-                sizeSetting
+                .groupRow()
+                .padding(.vertical, 3)
+                RowDivider()
+                sizeSetting.groupRow()
             }
 
             if store.value.style == .custom {
-                Card(title: tr("Customize each state")) {
+                RowGroup(title: tr("Customize each state")) {
                     ForEach(BluetoothIconState.allCases) { state in
-                        if state != .connected { Divider() }
+                        if state != .connected { RowDivider() }
                         BluetoothIconCustomRow(state: state, store: store, editing: editingState == state) {
                             editingState = editingState == state ? nil : state
                         }
+                        .groupRow()
                         if editingState == state {
                             let look = store.value.look(for: state)
                             BluetoothIconColorEditor(state: state, store: store,
@@ -68,6 +61,8 @@ struct BluetoothAppearanceSettings: View {
                                                      initiallyExpanded: initiallyShowsPlane) {
                                 editingState = nil
                             }
+                            .padding(.horizontal, Theme.rowInset)
+                            .padding(.bottom, 8)
                         }
                     }
                 }
@@ -79,17 +74,15 @@ struct BluetoothAppearanceSettings: View {
             } label: {
                 Label(tr("Reset appearance"), systemImage: "arrow.counterclockwise")
             }
-            .buttonStyle(.plain)
-            .font(.caption).foregroundStyle(.secondary)
+            .controlSize(.small)
             .accessibilityIdentifier("bluetooth-icon-reset")
             .disabled(store.value == .default)
-            .padding(.horizontal, 2)
         }
     }
 
     private var sizeSetting: some View {
         HStack(spacing: 8) {
-            Text(tr("Icon size")).font(.callout).accessibilityHidden(true)
+            Text(tr("Icon size")).accessibilityHidden(true)
             Spacer(minLength: 4)
             Menu {
                 Picker(tr("Icon size"), selection: Binding(get: { store.value.size }, set: store.selectSize)) {
@@ -131,7 +124,7 @@ private struct BluetoothIconPreview: View {
             }
             .frame(width: 66, height: 30)
             .background(Theme.controlFill, in: RoundedRectangle(cornerRadius: 6))
-            Text(state.title).font(.caption2.weight(.medium)).foregroundStyle(.secondary)
+            Text(state.title).font(.subheadline).foregroundStyle(.secondary)
                 .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity)
@@ -149,7 +142,7 @@ private struct BluetoothIconCustomRow: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Text(state.title).font(.callout)
+            Text(state.title)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 4)
             glyphMenu

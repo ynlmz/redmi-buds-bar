@@ -14,14 +14,14 @@ struct DeviceShortcutsCard: View {
     }
 
     var body: some View {
-        Card {
+        RowGroup {
             ShortcutDisclosure(isExpanded: $expanded, title: tr("Device connections"),
                                identifier: "device-connection-shortcuts", symbol: "headphones") {
                 VStack(alignment: .leading, spacing: 7) {
                     let choices = DeviceShortcutChoice.all(in: menu.devices)
                     if choices.isEmpty {
                         Text(tr("Pair an audio device in Bluetooth Settings to use these shortcuts."))
-                            .font(.caption).foregroundStyle(.secondary)
+                            .font(.subheadline).foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     ForEach(ShortcutAction.deviceConnectionActions) { action in
@@ -30,6 +30,7 @@ struct DeviceShortcutsCard: View {
                     }
                 }.padding(.top, 8)
             }
+            .groupRow()
             .onChange(of: expanded, initial: true) { _, open in
                 if open { menu.refreshPairedDevices() }
                 else if shortcuts.recording?.connectionIntent != nil { shortcuts.cancelRecording() }
@@ -66,7 +67,6 @@ struct DeviceShortcutsCard: View {
             .menuStyle(.borderedButton).controlSize(.small)
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .font(.caption).foregroundStyle(.secondary)
             .disabled(choices.isEmpty && target == nil)
             .accessibilityLabel(tr("Audio device for %@", action.title))
             .accessibilityValue(title)

@@ -44,6 +44,10 @@ public struct EqualizerPresetLibrary: Equatable, Sendable {
         return preset
     }
 
+    public mutating func remove(_ id: SavedEqualizerPreset.ID) {
+        presets.removeAll { $0.id == id }
+    }
+
     public func encoded() throws -> Data {
         try JSONEncoder().encode(presets.map { Entry(id: $0.id, name: $0.name, gains: $0.curve.gains) })
     }

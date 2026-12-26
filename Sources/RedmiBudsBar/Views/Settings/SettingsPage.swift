@@ -9,150 +9,82 @@ struct SettingsPage: View {
     let openShortcuts: () -> Void
     let openAppearance: () -> Void
     @AppStorage(LowBatteryNotifier.defaultsKey) private var lowBattery = true
-    @State private var launchAtLogin = LaunchAtLogin.isEnabled
+    @State private var launchAtLogin = LaunchAtLogin.status
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Card(title: tr("Menu bar")) {
+        VStack(alignment: .leading, spacing: Theme.sectionSpacing) {
+            RowGroup(title: tr("Menu bar")) {
                 MenuBarIconSetting(style: $iconStyle, appearance: appearance, openAppearance: openAppearance)
-                MenuBarBatterySetting()
+                RowDivider()
+                MenuBarBatterySetting().groupRow()
             }
-            Card(title: tr("Controls")) {
-                if model.pairedDevices.count > 1 { devicePicker }
-                if model.connection == .connected && !model.budsModel.isTestedOnHardware
-                    && model.budsModel.id != .buds6Lite {
-                    Text(tr("Support for this model has not been tested on hardware."))
-                        .font(.caption).foregroundStyle(.secondary)
+            RowGroup(title: tr("Controls")) {
+                if model.pairedDevices.count > 1 {
+                    devicePicker.groupRow()
+                    RowDivider()
                 }
-                BluetoothPowerSetting()
-                Divider()
-                SettingsDestination(
-                    title: tr("Keyboard shortcuts"), symbol: "keyboard",
-                    summary: tr("Configured: %ld", configuredShortcuts),
-                    identifier: "settings-shortcuts", open: openShortcuts
-                )
+                NavigationRow(title: tr("Keyboard shortcuts"), symbol: "keyboard",
+                              value: configuredShortcuts == 0 ? tr("Not set") : configuredShortcuts.formatted(),
+                              identifier: "settings-shortcuts", open: openShortcuts)
+                RowDivider()
+                BluetoothPowerSetting().groupRow()
             }
-            Card(title: tr("General")) {
-                AppLanguageSetting(localizer: .shared)
+            if isUntestedModel { Note(text: tr("Support for this model has not been tested on hardware."), symbol: "info.circle") }
+            RowGroup(title: tr("General")) {
+                AppLanguageSetting(localizer: .shared).groupRow()
+                RowDivider()
                 SettingToggle(title: tr("Low battery notification (below 15%)"), isOn: lowBattery) { lowBattery = $0 }
-                SettingToggle(title: tr("Launch at login"), isOn: launchAtLogin) { newValue in
-                    LaunchAtLogin.setEnabled(newValue)
-                    launchAtLogin = LaunchAtLogin.isEnabled
-                }
+                    .groupRow()
+                RowDivider()
+                launchSetting.groupRow()
             }
-            Button { NSApplication.shared.terminate(nil) } label: {
-                Label(tr("Quit"), systemImage: "power")
-            }
-            .keyboardShortcut("q")
-            .controlSize(.small)
-            .frame(maxWidth: .infinity, alignment: .trailing)
-            .padding(.horizontal, 2)
+            footer
         }
+    }
+
+    private var isUntestedModel: Bool {
+        model.connection == .connected && !model.budsModel.isTestedOnHardware && model.budsModel.id != .buds6Lite
     }
 
     private var devicePicker: some View {
+        SettingsMenuRow(title: tr("Device"), value: model.deviceName, identifier: "selected-device",
+                        options: model.pairedDevices.map(\.id),
+                        label: { id in model.pairedDevices.first { $0.id == id }?.name ?? id },
+                        selection: Binding(get: { model.selectedDeviceID ?? "" }, set: model.selectDevice))
+    }
+
+    private var launchSetting: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(tr("Device")).font(.callout).accessibilityHidden(true)
-            Picker(tr("Device"), selection: Binding(
-                get: { model.selectedDeviceID ?? "" }, set: { model.selectDevice($0) }
-            )) {
-                ForEach(model.pairedDevices, id: \.id) { Text(verbatim: $0.name).tag($0.id) }
+            SettingToggle(title: tr("Launch at login"), isOn: launchAtLogin != .off) { newValue in
+                LaunchAtLogin.setEnabled(newValue)
+                launchAtLogin = LaunchAtLogin.status
             }
-            .labelsHidden()
-            .pickerStyle(.menu)
-            .controlSize(.small)
-        }
-    }
-}
-
-/// Keep each native picker intact. Long translations stack instead of shrinking the control.
-struct SettingsMenuRow<Value: Hashable>: View {
-    let title: String
-    let value: String
-    let identifier: String
-    let options: [Value]
-    let label: (Value) -> String
-    @Binding var selection: Value
-    var shortTitle: String? = nil
-
-    var body: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 8) {
-                caption.fixedSize()
-                Spacer(minLength: 4)
-                menu.fixedSize()
-            }
-            VStack(alignment: .leading, spacing: 4) {
-                caption
-                menu
-            }
-        }
-        .frame(maxWidth: .infinity, minHeight: 24, alignment: .leading)
-    }
-
-    private var caption: some View {
-        Text(shortTitle ?? title).font(.callout).accessibilityHidden(true)
-    }
-
-    private var menu: some View {
-        Menu {
-            Picker(title, selection: $selection) {
-                ForEach(options, id: \.self) { item in
-                    Text(verbatim: label(item)).tag(item)
+            if launchAtLogin == .needsApproval {
+                HStack(alignment: .firstTextBaseline) {
+                    Note(text: tr("macOS needs your approval first."), tone: .warning)
+                    Spacer(minLength: 4)
+                    Button(tr("Open Login Items"), action: LaunchAtLogin.openSystemSettings).controlSize(.small)
                 }
             }
-            .labelsHidden()
-            .pickerStyle(.inline)
-        } label: {
-            Text(verbatim: value).lineLimit(1)
         }
-        .menuStyle(.borderedButton)
-        .controlSize(.small)
-        .accessibilityLabel(Text(title))
-        .accessibilityValue(Text(verbatim: value))
-        .accessibilityIdentifier(identifier)
     }
-}
 
-/// Navigation rows share a single keyboard and VoiceOver target across their entire width.
-struct SettingsDestination: View {
-    let title: String
-    let symbol: String
-    let summary: String
-    let identifier: String
-    let open: () -> Void
-    @State private var hovered = false
-
-    var body: some View {
-        Button(action: open) {
-            HStack(spacing: 9) {
-                Image(systemName: symbol)
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(Theme.accent)
-                    .frame(width: 27, height: 27)
-                    .background(Theme.selectedFill, in: RoundedRectangle(cornerRadius: 7))
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(.callout.weight(.medium))
-                    Text(summary).font(.caption).foregroundStyle(.secondary)
+    /// Issue reports ask for these versions, so they can be selected and copied.
+    private var footer: some View {
+        HStack(alignment: .bottom) {
+            VStack(alignment: .leading, spacing: 1) {
+                if let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String {
+                    Text(verbatim: "RedmiBudsBar \(version)")
                 }
-                .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 4)
-                Image(systemName: "chevron.forward").font(.caption.weight(.semibold))
-                    .foregroundStyle(hovered ? Theme.accent : .secondary)
+                if let firmware = model.state.firmware { Text(tr("Earbuds firmware %@", firmware)) }
             }
-            .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
-            .background {
-                RoundedRectangle(cornerRadius: 7, style: .continuous)
-                    .fill(hovered ? Theme.controlFill : .clear)
-                    .padding(.horizontal, -5)
-                    .padding(.vertical, -3)
-            }
-            .contentShape(Rectangle())
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
+            .textSelection(.enabled)
+            Spacer()
+            Button(tr("Quit")) { NSApplication.shared.terminate(nil) }
+                .keyboardShortcut("q")
+                .controlSize(.small)
         }
-        .buttonStyle(PressScaleStyle(scale: 0.98))
-        .onHover { hovered = $0 }
-        .accessibilityLabel(title)
-        .accessibilityValue(summary)
-        .accessibilityIdentifier(identifier)
     }
 }

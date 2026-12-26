@@ -12,7 +12,6 @@
 "Bass boost" = "Bas vurgusu";
 "Battery" = "Pil";
 "Case" = "Kutu";
-"Case closed or not reported" = "Kutu kapalı veya pil bilgisi yok";
 "Connected" = "Bağlı";
 "Connecting" = "Bağlanıyor";
 "Connecting..." = "Bağlanıyor…";
@@ -23,7 +22,6 @@
 "Dual device connection" = "İki cihaza bağlantı";
 "Earbuds are in the case" = "Kulaklıklar kutuda";
 "Equalizer" = "Ekolayzır";
-"Extras" = "Ekstralar";
 "Find my earbuds" = "Kulaklıklarımı bul";
 "Gestures" = "Hareketler";
 "App language" = "Uygulama dili";
@@ -36,7 +34,6 @@
 "Low battery notification (below 15%)" = "Düşük pil bildirimi (%15 altı)";
 "Next track" = "Sonraki parça";
 "Night" = "Gece";
-"No paired REDMI Buds found" = "Eşleştirilmiş REDMI Buds bulunamadı";
 "Noise cancelling" = "Gürültü engelleme";
 "Noise cancelling / Off" = "Gürültü engelleme / Kapalı";
 "Noise cancelling / Transparency" = "Gürültü engelleme / Şeffaflık";
@@ -72,7 +69,7 @@
 "Triple tap" = "Üç kez dokunma";
 "Unknown (0x%02lX)" = "Bilinmiyor (0x%02lX)";
 "Vocal clarity" = "Net vokal";
-"Voice" = "Ses";
+"Voice" = "Vokal";
 "Voice assistant" = "Sesli asistan";
 "Voice enhance" = "Konuşma vurgusu";
 "Volume boost" = "Yüksek ses";
@@ -84,17 +81,13 @@
 "Find" = "Bul";
 "Support for this model has not been tested on hardware." = "Bu model gerçek cihazda test edilmedi.";
 "Back" = "Geri";
-"Sound" = "Ses";
 "No earbuds paired" = "Kulaklık eşleştirilmemiş";
 "Opening the earbud controls…" = "Kulaklık kontrolleri açılıyor…";
 "Earbuds didn’t confirm the change." = "Kulaklıklar değişikliği onaylamadı.";
 "Control connection timed out." = "Kontrol bağlantısı zaman aşımına uğradı.";
 "Earbuds didn’t confirm the equalizer change." = "Kulaklıklar ekolayzır değişikliğini onaylamadı.";
 
-"Global noise mode shortcut" = "Genel gürültü modu kısayolu";
 "Press shortcut…" = "Kısayola bas…";
-"Record shortcut" = "Kısayolu kaydet";
-"Clear" = "Temizle";
 "Global shortcuts are unavailable." = "Genel kısayollar kullanılamıyor.";
 "That shortcut is unavailable. Try a different combination." = "Bu kısayol kullanılamıyor. Başka bir kombinasyon dene.";
 "Use Control, Option, or Command plus a character key." = "Control, Option veya Command ile bir karakter tuşuna bas.";
@@ -110,12 +103,7 @@
 "The selected modes aren't available on these earbuds." = "Seçili modlar bu kulaklıkta kullanılamıyor.";
 "Not set" = "Atanmadı";
 "Cancel" = "Vazgeç";
-"Change…" = "Değiştir…";
-"Clear noise mode shortcut" = "Gürültü modu kısayolunu temizle";
-"Change noise mode shortcut" = "Gürültü modu kısayolunu değiştir";
-"Current noise mode shortcut" = "Mevcut gürültü modu kısayolu";
 
-"Active preset" = "Etkin ön ayar";
 "Built-in presets" = "Yerleşik ön ayarlar";
 "Custom presets" = "Özel ön ayarlar";
 "Waiting for earbuds…" = "Kulaklıklar bekleniyor…";
@@ -132,17 +120,13 @@
 "Gentler highs for quiet listening" = "Kısık seste daha yumuşak tizler";
 
 "Custom EQ" = "Özel ekolayzır";
-"Edit EQ…" = "Ekolayzırı düzenle…";
 "Active on earbuds" = "Kulaklıklarda etkin";
-"Apply writes this curve to the earbuds’ custom slot." = "Uygula, bu eğriyi kulaklıkların özel ekolayzır ayarına yazar.";
-"Apply" = "Uygula";
 "%d kHz" = "%d kHz";
 "%d Hz" = "%d Hz";
 "%@ dB" = "%@ dB";
 
 "Rock" = "Rock";
 "Pop" = "Pop";
-"More presets" = "Daha fazla ön ayar";
 "My presets" = "Ön ayarlarım";
 "Saved on this Mac" = "Bu Mac’e kaydedildi";
 "Lifted bass and brighter highs" = "Daha güçlü bas, daha parlak tizler";
@@ -161,22 +145,16 @@
 "Electronic" = "Elektronik";
 "Gentle bass and added presence" = "Hafif bas ve üst orta frekans vurgusu";
 "Deeper bass and crisp detail" = "Daha derin bas ve net detaylar";
-"Genre starting points" = "Türe göre başlangıç ayarları";
 "Expanded" = "Genişletildi";
 "Collapsed" = "Daraltıldı";
-"Use the pencil to edit a copy without applying it." = "Uygulamadan bir kopyasını düzenlemek için kaleme bas.";
 "Create custom EQ" = "Özel ekolayzır oluştur";
 "Edit active EQ" = "Etkin ekolayzırı düzenle";
 "Reset" = "Sıfırla";
 "Restore the original EQ" = "Özgün ekolayzır ayarına dön";
-"Editing a copy · Earbuds unchanged" = "Kopya düzenleniyor · Kulaklık ayarı değişmez";
 "Updating earbuds…" = "Kulaklık ayarı güncelleniyor…";
 "Retry" = "Tekrar dene";
 "Sliders start flat. Edits apply live." = "Bantlar sıfırdan başlar. Değişiklikler anında uygulanır.";
 "Edits apply live." = "Değişiklikler anında uygulanır.";
-"Previous page" = "Önceki sayfa";
-"Next page" = "Sonraki sayfa";
-"%d of %d" = "%d / %d";
 "Menu bar icon" = "Menü çubuğu simgesi";
 "Earbuds" = "Kulaklık";
 "Bluetooth" = "Bluetooth";
@@ -184,7 +162,6 @@
 "Bluetooth is on · No connected devices" = "Bluetooth açık · Bağlı aygıt yok";
 "Bluetooth is on · Devices connected" = "Bluetooth açık · Bağlı aygıt var";
 "Bluetooth status unavailable" = "Bluetooth durumu kullanılamıyor";
-"No connected devices" = "Bağlı aygıt yok";
 "Unknown device" = "Bilinmeyen aygıt";
 "Open RedmiBudsBar" = "RedmiBudsBar’ı aç";
 "Shows the lower earbud charge." = "Şarjı daha düşük olan kulaklığın seviyesini gösterir.";
@@ -199,7 +176,6 @@
 "Disconnect" = "Bağlantıyı Kes";
 "Connect" = "Bağlan";
 "No paired devices" = "Eşlenmiş aygıt yok";
-"Open Bluetooth Settings" = "Bluetooth Ayarlarını Aç";
 "On" = "Açık";
 "Unknown" = "Bilinmiyor";
 "Bluetooth Settings…" = "Bluetooth Ayarları…";
@@ -212,14 +188,12 @@
 "Bluetooth power control" = "Bluetooth güç denetimi";
 "Bluetooth power control (experimental)" = "Bluetooth güç denetimi (deneysel)";
 "About Bluetooth power control" = "Bluetooth güç denetimi hakkında";
-"Choose Bluetooth under Menu bar icon, then right-click the Bluetooth icon to open its panel." = "Menü çubuğu simgesi ayarında Bluetooth’u seçin, ardından paneli açmak için Bluetooth simgesine sağ tıklayın.";
 "Power controls require blueutil to be installed. Turning Bluetooth off disconnects all Bluetooth devices." = "Güç denetimi için blueutil kurulu olmalıdır. Bluetooth’u kapatmak tüm Bluetooth aygıtlarının bağlantısını keser.";
 "The Bluetooth Settings link is always available." = "Bluetooth Ayarları bağlantısı her zaman kullanılabilir.";
 "Bluetooth power" = "Bluetooth gücü";
 
 /* Global keyboard shortcuts */
 "Keyboard shortcuts" = "Klavye kısayolları";
-"Select an action and record a key combination." = "Bir eylem seç ve tuş birleşimini kaydet.";
 "Switch noise mode" = "Gürültü modunu değiştir";
 "Turn Bluetooth on" = "Bluetooth’u aç";
 "Turn Bluetooth off" = "Bluetooth’u kapat";
@@ -257,9 +231,7 @@
 "Could not disconnect %@." = "%@ bağlantısı kesilemedi.";
 
 /* Bluetooth status icon appearance */
-"Appearance…" = "Görünüm…";
 "Bluetooth icon appearance" = "Bluetooth simgesi görünümü";
-"Changes appear in the menu bar as you make them." = "Değişiklikler menü çubuğuna anında yansır.";
 "Live preview" = "Canlı önizleme";
 "Style" = "Stil";
 "Icon size" = "Simge boyutu";
@@ -276,7 +248,6 @@
 "Plain" = "Düz";
 "Dotted" = "Noktalı";
 "Slashed" = "Çizgili";
-"Color" = "Renk";
 "Green" = "Yeşil";
 "Blue" = "Mavi";
 "Purple" = "Mor";
@@ -304,7 +275,6 @@
 "Menu bar" = "Menü çubuğu";
 "Controls" = "Denetimler";
 "General" = "Genel";
-"Configured: %ld" = "Atanan kısayol: %ld";
 "Icon" = "Simge";
 "Appearance" = "Görünüm";
 
@@ -323,3 +293,18 @@
 "Bluetooth game controller" = "Bluetooth oyun kumandası";
 "Bluetooth device" = "Bluetooth aygıtı";
 "Could not open the control channel (error %d)." = "Kontrol kanalı açılamadı (hata %d).";
+"%@ (⌘%@)" = "%@ (⌘%@)";
+"Changing…" = "Değiştiriliyor…";
+"Connected Devices" = "Bağlı aygıtlar";
+"Paired Devices" = "Eşlenmiş aygıtlar";
+"Delete" = "Sil";
+"Deleted “%@”." = "“%@” silindi.";
+"Earbuds firmware %@" = "Kulaklık yazılımı %@";
+"Edit" = "Düzenle";
+"Editing a copy. The earbuds stay unchanged." = "Kopyayı düzenliyorsun. Kulaklık değişmiyor.";
+"Open Login Items" = "Oturum açma öğelerini aç";
+"Options for %@" = "%@ seçenekleri";
+"Play a sound: %@" = "Ses çal: %@";
+"Playing sound" = "Ses çalıyor";
+"Undo" = "Geri al";
+"macOS needs your approval first." = "macOS önce onayını istiyor.";

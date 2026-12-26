@@ -25,15 +25,16 @@ struct MenuBarIconSetting: View {
         SettingsMenuRow(title: tr("Menu bar icon"), value: style.title,
                         identifier: "menu-bar-icon-style", options: MenuBarIconStyle.allCases,
                         label: \.title, selection: $style, shortTitle: tr("Icon"))
+            .groupRow()
         if style == .bluetooth {
-            SettingsDestination(title: tr("Appearance"), symbol: "paintbrush.pointed",
-                                summary: appearanceSummary,
-                                identifier: "bluetooth-icon-appearance", open: openAppearance)
+            RowDivider()
+            NavigationRow(title: tr("Appearance"), symbol: "paintbrush.pointed", value: appearanceSummary,
+                          identifier: "bluetooth-icon-appearance", open: openAppearance)
         }
     }
 
     private var appearanceSummary: String {
         if appearance.size == .system { return appearance.style.title }
-        return "\(appearance.style.title) · \(appearance.size.title)"
+        return tr("%@, %@", appearance.style.title, appearance.size.title)
     }
 }

@@ -42,7 +42,6 @@ struct BluetoothPanelPowerSwitch: View {
                     get: { state.observed == true }, set: select))
                     .labelsHidden()
                     .toggleStyle(.switch)
-                    .tint(Theme.accent)
                     .controlSize(.small)
                     .disabled(!state.canChange)
                     .accessibilityLabel(tr("Bluetooth power"))

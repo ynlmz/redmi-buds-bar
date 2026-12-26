@@ -25,6 +25,8 @@ final class NativeBluetoothStatus: NSObject, CBCentralManagerDelegate {
     private(set) var snapshot = Snapshot()
     var didChange: (() -> Void)?
 
+    /// Reported instead of the Mac's real state, for `--demo`.
+    private let simulated: Snapshot?
     private var isRunning = false
     private var powerManager: CBCentralManager?
     private var powerObservation = BluetoothPowerObservation.awaitingEvent
@@ -33,7 +35,12 @@ final class NativeBluetoothStatus: NSObject, CBCentralManagerDelegate {
     private var connectObserver: IOBluetoothUserNotification?
     private var disconnectObservers: [String: IOBluetoothUserNotification] = [:]
 
+    init(simulated: Snapshot? = nil) {
+        self.simulated = simulated
+    }
+
     func start() {
+        if let simulated { snapshot = simulated; return }
         guard !isRunning else { return }
         isRunning = true
         connectObserver = IOBluetoothDevice.register(forConnectNotifications: self,
@@ -124,6 +131,7 @@ final class NativeBluetoothStatus: NSObject, CBCentralManagerDelegate {
     /// Single explicit fallback after a manual power request. Publish the actual
     /// controller value rather than treating helper exit status as confirmation.
     func confirmManualPowerOnce() -> Bool? {
+        if let simulated { return simulated.powerOn }
         guard let actual = legacyPowerState() else { return nil }
         refresh(powerOverride: actual)
         return actual

@@ -318,8 +318,8 @@ import Testing
             }
             for scheme in [ColorScheme.light, .dark] {
                 let panel = VStack(spacing: 12) {
-                    HeaderView(model: h.model, page: .constant(.controls))
-                    OfflineCard(model: h.model)
+                    PanelHeader(model: h.model, page: .controls, navigate: { _ in })
+                    OfflinePage(model: h.model, openBluetoothSettings: {})
                 }.padding(14).frame(width: Theme.panelWidth).fixedSize(horizontal: false, vertical: true)
                     .environment(\.colorScheme, scheme).environment(\.locale, localizer.locale)
                 let image = try #require(ImageRenderer(content: panel).cgImage)

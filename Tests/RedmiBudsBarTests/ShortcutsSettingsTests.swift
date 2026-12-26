@@ -4,14 +4,22 @@ import SwiftUI
 import Testing
 @testable import RedmiBudsBar
 
-@Test func shortcutsBackNavigationKeepsSettingsAsParent() {
-    #expect(BudsPanelPage.shortcuts.back == .settings)
-    #expect(BudsPanelPage.settings.back == .controls)
+@Test @MainActor func backWalksUpOnePageAndClosingStartsOver() {
+    let navigation = PanelNavigation()
+    for (page, parent) in [(PanelPage.shortcuts, PanelPage.settings), (.settings, .controls),
+                           (.equalizerEditor, .equalizer), (.equalizer, .controls)] {
+        navigation.page = page
+        navigation.back()
+        #expect(navigation.page == parent)
+    }
+    navigation.page = .shortcuts
+    navigation.panelDidClose()
+    #expect(navigation.page == .controls)
 }
 
 @Test func shortcutsAndAccessibleControlsAreTranslatedForEverySupportedLanguage() throws {
     let keys = [
-        "Keyboard shortcuts", "Select an action and record a key combination.", "Switch noise mode",
+        "Keyboard shortcuts", "Switch noise mode",
         "Turn Bluetooth on", "Turn Bluetooth off", "Toggle Bluetooth",
         "Enable Bluetooth power control in Settings to use these shortcuts.", "Install blueutil to use Bluetooth power shortcuts.",
         "Turning Bluetooth off disconnects all Bluetooth devices.", "Bluetooth power shortcuts unavailable",

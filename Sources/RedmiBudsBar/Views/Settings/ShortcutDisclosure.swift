@@ -19,25 +19,26 @@ struct ShortcutDisclosure<Content: View>: View {
                 HStack(spacing: 8) {
                     if let symbol {
                         Image(systemName: symbol)
-                            .font(.callout.weight(.medium))
+                            .font(.system(size: 13, weight: .medium))
                             .foregroundStyle(.secondary)
+                            .frame(width: 18)
                             .accessibilityHidden(true)
                     }
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(title).font(.callout.weight(.medium))
+                        Text(title)
                         if let summary {
-                            Text(verbatim: summary).font(.caption).foregroundStyle(.secondary)
+                            Text(verbatim: summary).font(.subheadline).foregroundStyle(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                     }
                     Spacer(minLength: 6)
-                    Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
-                        .font(.caption2.weight(.semibold))
+                    Image(systemName: isExpanded ? "chevron.down" : "chevron.forward")
+                        .font(.system(size: 10, weight: .semibold))
                         .foregroundStyle(.secondary)
                         .frame(width: 15)
                         .accessibilityHidden(true)
                 }
-                .frame(maxWidth: .infinity, minHeight: 23, alignment: .leading)
+                .frame(maxWidth: .infinity, minHeight: 24, alignment: .leading)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)

@@ -24,12 +24,10 @@ struct BluetoothIconColorEditor: View {
         let shown = store.displayedLook(for: state)
         VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: 8) {
-                Text(tr("Preset colors")).font(.caption.weight(.semibold))
+                Text(tr("Preset colors")).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
                 Spacer(minLength: 4)
                 Button(tr("Reset color"), action: reset)
-                    .font(.caption)
-                    .buttonStyle(.plain)
-                    .foregroundStyle(.secondary)
+                    .controlSize(.small)
                     .disabled(stored.ink == BluetoothIconLooks.colorful[state].ink && stored.customColor == nil)
                     .accessibilityIdentifier("bluetooth-color-reset")
             }
@@ -57,10 +55,7 @@ struct BluetoothIconColorEditor: View {
                 }
             }
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.controlFill, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("bluetooth-color-editor")
         .onChange(of: store.hasColorPreview(for: state)) { wasPreviewing, isPreviewing in
@@ -87,7 +82,7 @@ struct BluetoothIconColorEditor: View {
                         .foregroundStyle(Theme.accent)
                         .frame(width: 17).accessibilityHidden(true)
                 }
-                Text(title).font(.caption.weight(.medium))
+                Text(title).font(.callout)
                 Spacer(minLength: 4)
                 Image(systemName: isExpanded ? "chevron.down" : "chevron.forward")
                     .font(.caption2.weight(.semibold)).foregroundStyle(.secondary).accessibilityHidden(true)
@@ -112,7 +107,7 @@ struct BluetoothIconColorEditor: View {
                 if finished { store.commitColorPreview(for: state) }
             }
             HStack(spacing: 7) {
-                Text(tr("Hex")).font(.caption).foregroundStyle(.secondary).accessibilityHidden(true)
+                Text(tr("Hex")).font(.callout).foregroundStyle(.secondary).accessibilityHidden(true)
                 TextField(tr("Hex color"), text: Binding(get: { draft.hex }, set: typeHex), prompt: Text("#34C759"))
                     .textFieldStyle(.roundedBorder)
                     .font(.system(.callout, design: .monospaced))
@@ -127,9 +122,7 @@ struct BluetoothIconColorEditor: View {
                 }
             }
             if !draft.isValidHex {
-                Text(tr("Enter six hexadecimal digits, such as #34C759."))
-                    .font(.caption2).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                Note(text: tr("Enter six hexadecimal digits, such as #34C759."), tone: .warning)
                     .accessibilityAddTraits(.updatesFrequently)
             }
         }
