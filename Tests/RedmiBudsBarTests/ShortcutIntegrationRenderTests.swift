@@ -49,7 +49,7 @@ func combinedShortcutsFitTheRealPanelWidthWithAllThreeDeviceActions() throws {
             var collapsedHeight = 0
             for expanded in [false, true] {
                 let panel = VStack(spacing: 12) {
-                    HeaderView(model: model, page: .constant(.shortcuts))
+                    PanelHeader(model: model, page: .shortcuts, navigate: { _ in })
                     ShortcutsSettings(
                         shortcuts: fixture.shortcuts, powerEnabled: true, helperAvailable: true,
                         noiseCycleSetting: NoiseShortcutCycleSetting(preferences: preferences,

@@ -16,12 +16,19 @@ public struct DeviceInfo: Equatable, Sendable {
     public var firmware: String?
     public var secondaryFirmware: String?
     public var hardware: String?
-    public var battery = BatteryStatus()
+    /// Nil when the response carries no battery entry, as opposed to levels reported as unknown.
+    public var battery: BatteryStatus?
 
     public init() {}
 
     private static func version(_ a: UInt8, _ b: UInt8) -> String {
         "\(a >> 4).\(a & 0xF).\(b >> 4).\(b & 0xF)"
+    }
+
+    /// Firmware may pad the name. An empty name says nothing about the device.
+    private static func name(_ data: [UInt8]) -> String? {
+        let text = String(decoding: data.prefix { $0 != 0 }, as: UTF8.self)
+        return text.contains { !$0.isWhitespace } ? text : nil
     }
 
     /// Decodes the `GET_DEVICE_INFO` response payload.
@@ -30,7 +37,7 @@ public struct DeviceInfo: Equatable, Sendable {
         for (index, data) in parseTLV(payload) {
             switch index {
             case 0x00:
-                info.name = String(decoding: data, as: UTF8.self)
+                info.name = name(data)
             case 0x01 where data.count >= 4:
                 info.firmware = version(data[0], data[1])
                 info.secondaryFirmware = version(data[2], data[3])

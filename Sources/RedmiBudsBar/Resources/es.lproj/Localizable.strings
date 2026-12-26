@@ -12,7 +12,6 @@
 "Bass boost" = "Refuerzo de graves";
 "Battery" = "Batería";
 "Case" = "Estuche";
-"Case closed or not reported" = "Estuche cerrado o sin datos";
 "Connected" = "Conectado";
 "Connecting" = "Conectando";
 "Connecting..." = "Conectando...";
@@ -23,7 +22,6 @@
 "Dual device connection" = "Conexión con dos dispositivos";
 "Earbuds are in the case" = "Los auriculares están en el estuche";
 "Equalizer" = "Ecualizador";
-"Extras" = "Extras";
 "Find my earbuds" = "Buscar mis auriculares";
 "Gestures" = "Gestos";
 "App language" = "Idioma de la app";
@@ -36,7 +34,6 @@
 "Low battery notification (below 15%)" = "Aviso de batería baja (menos del 15%)";
 "Next track" = "Pista siguiente";
 "Night" = "Nocturno";
-"No paired REDMI Buds found" = "No se encontraron REDMI Buds vinculados";
 "Noise cancelling" = "Cancelación de ruido";
 "Noise cancelling / Off" = "Cancelación de ruido / Desactivado";
 "Noise cancelling / Transparency" = "Cancelación de ruido / Transparencia";
@@ -84,17 +81,13 @@
 "Find" = "Buscar";
 "Support for this model has not been tested on hardware." = "La compatibilidad con este modelo no se ha probado en dispositivos reales.";
 "Back" = "Volver";
-"Sound" = "Sonido";
 "No earbuds paired" = "Sin auriculares vinculados";
 "Opening the earbud controls…" = "Abriendo los controles de los auriculares…";
 "Earbuds didn’t confirm the change." = "Los auriculares no confirmaron el cambio.";
 "Control connection timed out." = "Se agotó el tiempo de espera de la conexión de control.";
 "Earbuds didn’t confirm the equalizer change." = "Los auriculares no confirmaron el cambio de ecualizador.";
 
-"Global noise mode shortcut" = "Atajo global del modo de ruido";
 "Press shortcut…" = "Pulsa el atajo…";
-"Record shortcut" = "Grabar atajo";
-"Clear" = "Borrar";
 "Global shortcuts are unavailable." = "Los atajos globales no están disponibles.";
 "That shortcut is unavailable. Try a different combination." = "Ese atajo no está disponible. Prueba otra combinación.";
 "Use Control, Option, or Command plus a character key." = "Usa Control, Opción o Comando más una tecla de carácter.";
@@ -110,12 +103,7 @@
 "The selected modes aren't available on these earbuds." = "Los modos elegidos no están disponibles en estos auriculares.";
 "Not set" = "Sin asignar";
 "Cancel" = "Cancelar";
-"Change…" = "Cambiar…";
-"Clear noise mode shortcut" = "Borrar el atajo del modo de ruido";
-"Change noise mode shortcut" = "Cambiar el atajo del modo de ruido";
-"Current noise mode shortcut" = "Atajo actual del modo de ruido";
 
-"Active preset" = "Preajuste activo";
 "Built-in presets" = "Preajustes de los auriculares";
 "Custom presets" = "Preajustes personalizados";
 "Waiting for earbuds…" = "Esperando a los auriculares…";
@@ -132,17 +120,13 @@
 "Gentler highs for quiet listening" = "Agudos más suaves para escuchar a bajo volumen";
 
 "Custom EQ" = "EQ personalizado";
-"Edit EQ…" = "Editar EQ…";
 "Active on earbuds" = "Activo en los auriculares";
-"Apply writes this curve to the earbuds’ custom slot." = "Aplicar guarda esta curva en el ajuste personalizado de los auriculares.";
-"Apply" = "Aplicar";
 "%d kHz" = "%d kHz";
 "%d Hz" = "%d Hz";
 "%@ dB" = "%@ dB";
 
 "Rock" = "Rock";
 "Pop" = "Pop";
-"More presets" = "Más preajustes";
 "My presets" = "Mis preajustes";
 "Saved on this Mac" = "Guardado en este Mac";
 "Lifted bass and brighter highs" = "Graves reforzados y agudos más brillantes";
@@ -161,22 +145,16 @@
 "Electronic" = "Electrónica";
 "Gentle bass and added presence" = "Realce sutil de graves y presencia";
 "Deeper bass and crisp detail" = "Graves profundos y detalles definidos";
-"Genre starting points" = "Puntos de partida por género";
 "Expanded" = "Expandido";
 "Collapsed" = "Contraído";
-"Use the pencil to edit a copy without applying it." = "Usa el lápiz para editar una copia sin aplicarla.";
 "Create custom EQ" = "Crear EQ personalizado";
 "Edit active EQ" = "Editar EQ activo";
 "Reset" = "Restablecer";
 "Restore the original EQ" = "Restaurar el EQ original";
-"Editing a copy · Earbuds unchanged" = "Editando una copia · Sin cambios en los auriculares";
 "Updating earbuds…" = "Actualizando los auriculares…";
 "Retry" = "Reintentar";
 "Sliders start flat. Edits apply live." = "Los controles parten de cero. Los cambios se aplican al instante.";
 "Edits apply live." = "Los cambios se aplican al instante.";
-"Previous page" = "Página anterior";
-"Next page" = "Página siguiente";
-"%d of %d" = "%d de %d";
 "Menu bar icon" = "Icono de la barra de menús";
 "Earbuds" = "Auriculares";
 "Bluetooth" = "Bluetooth";
@@ -184,7 +162,6 @@
 "Bluetooth is on · No connected devices" = "Bluetooth activado · Sin dispositivos conectados";
 "Bluetooth is on · Devices connected" = "Bluetooth activado · Hay dispositivos conectados";
 "Bluetooth status unavailable" = "Estado de Bluetooth no disponible";
-"No connected devices" = "No hay dispositivos conectados";
 "Unknown device" = "Dispositivo desconocido";
 "Open RedmiBudsBar" = "Abrir RedmiBudsBar";
 "Shows the lower earbud charge." = "Muestra la carga del auricular con menos batería.";
@@ -199,7 +176,6 @@
 "Disconnect" = "Desconectar";
 "Connect" = "Conectar";
 "No paired devices" = "No hay dispositivos enlazados";
-"Open Bluetooth Settings" = "Abrir ajustes de Bluetooth";
 "On" = "Activado";
 "Unknown" = "Desconocido";
 "Bluetooth Settings…" = "Ajustes de Bluetooth…";
@@ -212,14 +188,12 @@
 "Bluetooth power control" = "Control de Bluetooth";
 "Bluetooth power control (experimental)" = "Control de Bluetooth (experimental)";
 "About Bluetooth power control" = "Acerca del control de Bluetooth";
-"Choose Bluetooth under Menu bar icon, then right-click the Bluetooth icon to open its panel." = "Elige Bluetooth en Icono de la barra de menús y haz clic derecho en el icono de Bluetooth para abrir su panel.";
 "Power controls require blueutil to be installed. Turning Bluetooth off disconnects all Bluetooth devices." = "El control requiere que blueutil esté instalado. Desactivar Bluetooth desconecta todos los dispositivos Bluetooth.";
 "The Bluetooth Settings link is always available." = "El enlace a los ajustes de Bluetooth siempre está disponible.";
 "Bluetooth power" = "Estado de Bluetooth";
 
 /* Global keyboard shortcuts */
 "Keyboard shortcuts" = "Atajos de teclado";
-"Select an action and record a key combination." = "Elige una acción y graba una combinación de teclas.";
 "Switch noise mode" = "Cambiar modo de ruido";
 "Turn Bluetooth on" = "Activar Bluetooth";
 "Turn Bluetooth off" = "Desactivar Bluetooth";
@@ -257,9 +231,7 @@
 "Could not disconnect %@." = "No se pudo desconectar %@.";
 
 /* Bluetooth status icon appearance */
-"Appearance…" = "Apariencia…";
 "Bluetooth icon appearance" = "Apariencia del icono de Bluetooth";
-"Changes appear in the menu bar as you make them." = "Los cambios se muestran al instante en la barra de menús.";
 "Live preview" = "Vista previa en directo";
 "Style" = "Estilo";
 "Icon size" = "Tamaño del icono";
@@ -276,7 +248,6 @@
 "Plain" = "Simple";
 "Dotted" = "Con punto";
 "Slashed" = "Tachado";
-"Color" = "Color";
 "Green" = "Verde";
 "Blue" = "Azul";
 "Purple" = "Morado";
@@ -304,7 +275,6 @@
 "Menu bar" = "Barra de menús";
 "Controls" = "Controles";
 "General" = "General";
-"Configured: %ld" = "Configurados: %ld";
 "Icon" = "Icono";
 "Appearance" = "Apariencia";
 
@@ -322,3 +292,19 @@
 "Bluetooth keyboard and mouse" = "Teclado y ratón Bluetooth";
 "Bluetooth game controller" = "Mando Bluetooth";
 "Bluetooth device" = "Dispositivo Bluetooth";
+"Could not open the control channel (error %d)." = "No se pudo abrir el canal de control (error %d).";
+"%@ (⌘%@)" = "%@ (⌘%@)";
+"Changing…" = "Cambiando…";
+"Connected devices" = "Dispositivos conectados";
+"Paired devices" = "Dispositivos enlazados";
+"Delete" = "Eliminar";
+"Deleted “%@”." = "Se eliminó “%@”.";
+"Earbuds firmware %@" = "Firmware de los auriculares %@";
+"Edit" = "Editar";
+"Editing a copy. The earbuds stay unchanged." = "Editas una copia. Los auriculares no cambian.";
+"Open Login Items" = "Abrir ítems de inicio";
+"Options for %@" = "Opciones de %@";
+"Play a sound: %@" = "Reproducir un sonido: %@";
+"Playing sound" = "Sonando";
+"Undo" = "Deshacer";
+"macOS needs your approval first." = "macOS necesita tu aprobación.";

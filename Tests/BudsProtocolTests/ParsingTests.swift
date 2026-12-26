@@ -19,9 +19,9 @@ final class ParsingTests: XCTestCase {
         XCTAssertEqual(info.firmware, "5.2.0.2")
         XCTAssertEqual(info.secondaryFirmware, "5.2.0.2")
         XCTAssertEqual(info.hardware, "VID: 0x2717, PID: 0x50F3")
-        XCTAssertEqual(info.battery.left, BatteryLevel(percent: 94, isCharging: true))
-        XCTAssertEqual(info.battery.right, BatteryLevel(percent: 94, isCharging: true))
-        XCTAssertEqual(info.battery.case, BatteryLevel(percent: 79, isCharging: false))
+        XCTAssertEqual(info.battery?.left, BatteryLevel(percent: 94, isCharging: true))
+        XCTAssertEqual(info.battery?.right, BatteryLevel(percent: 94, isCharging: true))
+        XCTAssertEqual(info.battery?.case, BatteryLevel(percent: 79, isCharging: false))
     }
 
     func testDeviceInfoToleratesTruncatedPayload() {

@@ -12,7 +12,6 @@
 "Bass boost" = "Bass boost";
 "Battery" = "Battery";
 "Case" = "Case";
-"Case closed or not reported" = "Case closed or not reported";
 "Connected" = "Connected";
 "Connecting" = "Connecting";
 "Connecting..." = "Connecting...";
@@ -23,7 +22,6 @@
 "Dual device connection" = "Dual device connection";
 "Earbuds are in the case" = "Earbuds are in the case";
 "Equalizer" = "Equalizer";
-"Extras" = "Extras";
 "Find my earbuds" = "Find my earbuds";
 "Gestures" = "Gestures";
 "App language" = "App language";
@@ -36,7 +34,6 @@
 "Low battery notification (below 15%)" = "Low battery notification (below 15%)";
 "Next track" = "Next track";
 "Night" = "Night";
-"No paired REDMI Buds found" = "No paired REDMI Buds found";
 "Noise cancelling" = "Noise cancelling";
 "Noise cancelling / Off" = "Noise cancelling / Off";
 "Noise cancelling / Transparency" = "Noise cancelling / Transparency";
@@ -84,17 +81,13 @@
 "Find" = "Find";
 "Support for this model has not been tested on hardware." = "Support for this model has not been tested on hardware.";
 "Back" = "Back";
-"Sound" = "Sound";
 "No earbuds paired" = "No earbuds paired";
 "Opening the earbud controls…" = "Opening the earbud controls…";
 "Earbuds didn’t confirm the change." = "Earbuds didn’t confirm the change.";
 "Control connection timed out." = "Control connection timed out.";
 "Earbuds didn’t confirm the equalizer change." = "Earbuds didn’t confirm the equalizer change.";
 
-"Global noise mode shortcut" = "Global noise mode shortcut";
 "Press shortcut…" = "Press shortcut…";
-"Record shortcut" = "Record shortcut";
-"Clear" = "Clear";
 "Global shortcuts are unavailable." = "Global shortcuts are unavailable.";
 "That shortcut is unavailable. Try a different combination." = "That shortcut is unavailable. Try a different combination.";
 "Use Control, Option, or Command plus a character key." = "Use Control, Option, or Command plus a character key.";
@@ -110,12 +103,7 @@
 "The selected modes aren't available on these earbuds." = "The selected modes aren't available on these earbuds.";
 "Not set" = "Not set";
 "Cancel" = "Cancel";
-"Change…" = "Change…";
-"Clear noise mode shortcut" = "Clear noise mode shortcut";
-"Change noise mode shortcut" = "Change noise mode shortcut";
-"Current noise mode shortcut" = "Current noise mode shortcut";
 
-"Active preset" = "Active preset";
 "Built-in presets" = "Built-in presets";
 "Custom presets" = "Custom presets";
 "Waiting for earbuds…" = "Waiting for earbuds…";
@@ -132,17 +120,13 @@
 "Gentler highs for quiet listening" = "Gentler highs for quiet listening";
 
 "Custom EQ" = "Custom EQ";
-"Edit EQ…" = "Edit EQ…";
 "Active on earbuds" = "Active on earbuds";
-"Apply writes this curve to the earbuds’ custom slot." = "Apply writes this curve to the earbuds’ custom slot.";
-"Apply" = "Apply";
 "%d kHz" = "%d kHz";
 "%d Hz" = "%d Hz";
 "%@ dB" = "%@ dB";
 
 "Rock" = "Rock";
 "Pop" = "Pop";
-"More presets" = "More presets";
 "My presets" = "My presets";
 "Saved on this Mac" = "Saved on this Mac";
 "Lifted bass and brighter highs" = "Lifted bass and brighter highs";
@@ -161,22 +145,16 @@
 "Electronic" = "Electronic";
 "Gentle bass and added presence" = "Gentle bass and added presence";
 "Deeper bass and crisp detail" = "Deeper bass and crisp detail";
-"Genre starting points" = "Genre starting points";
 "Expanded" = "Expanded";
 "Collapsed" = "Collapsed";
-"Use the pencil to edit a copy without applying it." = "Use the pencil to edit a copy without applying it.";
 "Create custom EQ" = "Create custom EQ";
 "Edit active EQ" = "Edit active EQ";
 "Reset" = "Reset";
 "Restore the original EQ" = "Restore the original EQ";
-"Editing a copy · Earbuds unchanged" = "Editing a copy · Earbuds unchanged";
 "Updating earbuds…" = "Updating earbuds…";
 "Retry" = "Retry";
 "Sliders start flat. Edits apply live." = "Sliders start flat. Edits apply live.";
 "Edits apply live." = "Edits apply live.";
-"Previous page" = "Previous page";
-"Next page" = "Next page";
-"%d of %d" = "%d of %d";
 "Menu bar icon" = "Menu bar icon";
 "Earbuds" = "Earbuds";
 "Bluetooth" = "Bluetooth";
@@ -184,7 +162,6 @@
 "Bluetooth is on · No connected devices" = "Bluetooth is on · No connected devices";
 "Bluetooth is on · Devices connected" = "Bluetooth is on · Devices connected";
 "Bluetooth status unavailable" = "Bluetooth status unavailable";
-"No connected devices" = "No connected devices";
 "Unknown device" = "Unknown device";
 "Open RedmiBudsBar" = "Open RedmiBudsBar";
 "Shows the lower earbud charge." = "Shows the lower earbud charge.";
@@ -199,7 +176,6 @@
 "Disconnect" = "Disconnect";
 "Connect" = "Connect";
 "No paired devices" = "No paired devices";
-"Open Bluetooth Settings" = "Open Bluetooth Settings";
 "On" = "On";
 "Unknown" = "Unknown";
 "Bluetooth Settings…" = "Bluetooth Settings…";
@@ -212,14 +188,12 @@
 "Bluetooth power control" = "Bluetooth power control";
 "Bluetooth power control (experimental)" = "Bluetooth power control (experimental)";
 "About Bluetooth power control" = "About Bluetooth power control";
-"Choose Bluetooth under Menu bar icon, then right-click the Bluetooth icon to open its panel." = "Choose Bluetooth under Menu bar icon, then right-click the Bluetooth icon to open its panel.";
 "Power controls require blueutil to be installed. Turning Bluetooth off disconnects all Bluetooth devices." = "Power controls require blueutil to be installed. Turning Bluetooth off disconnects all Bluetooth devices.";
 "The Bluetooth Settings link is always available." = "The Bluetooth Settings link is always available.";
 "Bluetooth power" = "Bluetooth power";
 
 /* Global keyboard shortcuts */
 "Keyboard shortcuts" = "Keyboard shortcuts";
-"Select an action and record a key combination." = "Select an action and record a key combination.";
 "Switch noise mode" = "Switch noise mode";
 "Turn Bluetooth on" = "Turn Bluetooth on";
 "Turn Bluetooth off" = "Turn Bluetooth off";
@@ -257,9 +231,7 @@
 "Could not disconnect %@." = "Could not disconnect %@.";
 
 /* Bluetooth status icon appearance */
-"Appearance…" = "Appearance…";
 "Bluetooth icon appearance" = "Bluetooth icon appearance";
-"Changes appear in the menu bar as you make them." = "Changes appear in the menu bar as you make them.";
 "Live preview" = "Live preview";
 "Style" = "Style";
 "Icon size" = "Icon size";
@@ -276,7 +248,6 @@
 "Plain" = "Plain";
 "Dotted" = "Dotted";
 "Slashed" = "Slashed";
-"Color" = "Color";
 "Green" = "Green";
 "Blue" = "Blue";
 "Purple" = "Purple";
@@ -304,7 +275,6 @@
 "Menu bar" = "Menu bar";
 "Controls" = "Controls";
 "General" = "General";
-"Configured: %ld" = "Configured: %ld";
 "Icon" = "Icon";
 "Appearance" = "Appearance";
 
@@ -322,3 +292,19 @@
 "Bluetooth keyboard and mouse" = "Bluetooth keyboard and mouse";
 "Bluetooth game controller" = "Bluetooth game controller";
 "Bluetooth device" = "Bluetooth device";
+"Could not open the control channel (error %d)." = "Could not open the control channel (error %d).";
+"%@ (⌘%@)" = "%@ (⌘%@)";
+"Changing…" = "Changing…";
+"Connected devices" = "Connected devices";
+"Paired devices" = "Paired devices";
+"Delete" = "Delete";
+"Deleted “%@”." = "Deleted “%@”.";
+"Earbuds firmware %@" = "Earbuds firmware %@";
+"Edit" = "Edit";
+"Editing a copy. The earbuds stay unchanged." = "Editing a copy. The earbuds stay unchanged.";
+"Open Login Items" = "Open Login Items";
+"Options for %@" = "Options for %@";
+"Play a sound: %@" = "Play a sound: %@";
+"Playing sound" = "Playing sound";
+"Undo" = "Undo";
+"macOS needs your approval first." = "macOS needs your approval first.";

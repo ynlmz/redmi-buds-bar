@@ -20,7 +20,7 @@ final class SessionTests: XCTestCase {
         ])
         let reply = session.receive(hex("fedcba00020007000004075f2cffef"))
         guard case .deviceInfo(let info)? = reply.events.first else { return XCTFail("expected device info") }
-        XCTAssertEqual(info.battery.left?.percent, 95)
+        XCTAssertEqual(info.battery?.left?.percent, 95)
     }
 
     func testLiteNoiseModesAndNotificationAcknowledgement() {

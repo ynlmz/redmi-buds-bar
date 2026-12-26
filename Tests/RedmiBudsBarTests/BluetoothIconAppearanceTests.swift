@@ -397,10 +397,9 @@ private func inkBounds(_ bitmap: NSBitmapImageRep, alpha: CGFloat = 0.55) throws
 
 @Test func appearanceTranslationKeysPreserveAllStateAndControlLabels() throws {
     let resources = try #require(Localizer.resourceBundle())
-    let keys = ["Appearance…", "Bluetooth icon appearance", "Changes appear in the menu bar as you make them.",
-                "Live preview", "Style", "Icon size", "System", "Colorful", "Custom", "System size", "Slightly larger",
+    let keys = ["Bluetooth icon appearance", "Live preview", "Style", "Icon size", "System", "Colorful", "Custom", "System size", "Slightly larger",
                 "Large", "Customize each state", "Reset appearance", "Earbuds connected", "Earbuds not connected",
-                "Bluetooth off", "Plain", "Dotted", "Slashed", "Color", "Green", "Blue", "Purple", "Orange",
+                "Bluetooth off", "Plain", "Dotted", "Slashed", "Green", "Blue", "Purple", "Orange",
                 "Red", "Gray", "Color for %@", "Symbol for %@", "Custom color", "%@, %@", "Hue", "Lightness",
                 "Preset colors", "Custom color…", "Color plane", "Hex", "Use color", "Hex color", "Done", "Reset color",
                 "Enter six hexadecimal digits, such as #34C759.",
@@ -435,6 +434,8 @@ private func inkBounds(_ bitmap: NSBitmapImageRep, alpha: CGFloat = 0.55) throws
                 let style = variant.style
                 // Yield between AppKit renders so the app tests with independent timeouts
                 // can make progress on the main actor. Each render is synchronous.
+                // Those tests share the language, so hand it back while they run.
+                localizer.choice = original
                 await Task.yield()
                 localizer.choice = language
                 fixture.store.reset()
@@ -519,43 +520,45 @@ private func inkBounds(_ bitmap: NSBitmapImageRep, alpha: CGFloat = 0.55) throws
         try #require(condition())
     }
 
-    // Controls as laid out by the real 354pt Appearance settings view.
-    try click(315, 342) // connected color swatch
+    // Rows as laid out by the real 354pt Appearance settings view.
+    let swatchRow: CGFloat = 287, resetRow: CGFloat = 314, presetRow: CGFloat = 342, customRow: CGFloat = 371
+    let planeTop: CGFloat = 389, hexRow: CGFloat = 492
+    try click(315, swatchRow) // connected color swatch
     try await letViewSettle()
     let originalBytes = savedBytes()
-    try click(115, 430) // open the plane from the separate Custom tile
+    try click(115, customRow) // open the plane from the separate Custom tile
     try await letViewSettle()
     #expect(savedLook().ink == .rgb(original))
     #expect(savedBytes() == originalBytes) // opening a muted HEX color never converts or saves it
-    try click(296, 497) // focus via the existing thumb without altering its exact HEX
+    try click(306, planeTop + 47) // focus via the existing thumb without altering its exact HEX
     try await letViewSettle()
     #expect(savedLook().ink == .rgb(original) && savedBytes() == originalBytes)
-    try click(115, 430) // collapse just the Custom plane
+    try click(115, customRow) // collapse just the Custom plane
     try await letViewSettle()
-    try click(106, 403) // apply the ready Blue preset without entering the plane
+    try click(106, presetRow) // apply the ready Blue preset without entering the plane
     try await waitUntil { savedLook().ink == .palette(.blue) }
     #expect(savedLook().customColor == original) // restoreable independently of the ready palette
     let blueBytes = savedBytes()
 
-    try click(115, 430) // plane starts with the remembered Custom color, without applying it
+    try click(115, customRow) // plane starts with the remembered Custom color, without applying it
     try await letViewSettle()
     #expect(savedBytes() == blueBytes)
-    try click(293, 553) // Use color (recall exact HEX)
+    try click(300, hexRow) // Use color (recall exact HEX)
     try await waitUntil { savedLook().ink == .rgb(original) }
 
-    try click(315, 342)
+    try click(315, swatchRow)
     try await letViewSettle()
-    try click(106, 403)
+    try click(106, presetRow)
     try await waitUntil { savedLook().ink == .palette(.blue) }
     let beforeDrag = savedBytes()
-    try click(115, 430)
+    try click(115, customRow)
     try await letViewSettle()
 
-    try pointer(.leftMouseDown, 150, 480)
-    try pointer(.leftMouseDragged, 175, 480)
+    try pointer(.leftMouseDown, 150, planeTop + 33)
+    try pointer(.leftMouseDragged, 175, planeTop + 33)
     try await waitUntil { displayedLook().ink != .palette(.blue) }
     let first = try #require(displayedLook().customColor)
-    try pointer(.leftMouseDragged, 235, 480)
+    try pointer(.leftMouseDragged, 235, planeTop + 33)
     try await waitUntil { displayedLook().customColor != first }
     let horizontal = try #require(displayedLook().customColor)
     #expect(savedLook().ink == .palette(.blue) && savedBytes() == beforeDrag)
@@ -563,23 +566,23 @@ private func inkBounds(_ bitmap: NSBitmapImageRep, alpha: CGFloat = 0.55) throws
     let afterHoriz = BluetoothIconPlanePoint(projecting: horizontal)
     #expect(abs(afterHoriz.lightness - beforeHoriz.lightness) < 0.01)
     #expect(afterHoriz.hue > beforeHoriz.hue + 0.1)
-    try pointer(.leftMouseUp, 235, 480)
+    try pointer(.leftMouseUp, 235, planeTop + 33)
     try await waitUntil { savedLook().ink == .rgb(horizontal) }
     let afterFirstSave = savedBytes()
 
-    try pointer(.leftMouseDown, 235, 480)
-    try pointer(.leftMouseDragged, 235, 507)
+    try pointer(.leftMouseDown, 235, planeTop + 33)
+    try pointer(.leftMouseDragged, 235, planeTop + 60)
     try await waitUntil { displayedLook().customColor != horizontal }
     let vertical = try #require(displayedLook().customColor)
     let afterVert = BluetoothIconPlanePoint(projecting: vertical)
     #expect(abs(afterVert.hue - afterHoriz.hue) < 0.015)
     #expect(afterVert.lightness < afterHoriz.lightness - 0.2)
     #expect(savedBytes() == afterFirstSave)
-    try pointer(.leftMouseUp, 235, 507)
+    try pointer(.leftMouseUp, 235, planeTop + 60)
     try await waitUntil { savedLook().ink == .rgb(vertical) }
     #expect(savedBytes() != afterFirstSave)
 
-    try click(105, 553) // native HEX input
+    try click(105, hexRow) // native HEX input
     let fieldEditor = try #require(window.firstResponder as? NSTextView)
     let beforeHex = savedBytes()
     fieldEditor.insertText("#12Z", replacementRange: NSRange(location: 0, length: (fieldEditor.string as NSString).length))
@@ -589,11 +592,11 @@ private func inkBounds(_ bitmap: NSBitmapImageRep, alpha: CGFloat = 0.55) throws
     try await waitUntil { savedLook().ink == .rgb(precise) }
     #expect(savedLook().customColor == precise)
 
-    try click(289, 379) // Reset this color and its remembered Custom color only
+    try click(289, resetRow) // Reset this color and its remembered Custom color only
     try await waitUntil { f.store.value == resetReference }
-    try click(294, 430) // Done
+    try click(304, customRow) // Done
     try await letViewSettle()
-    try click(106, 403) // the editor/preset is no longer here
+    try click(106, presetRow) // the editor/preset is no longer here
     try await letViewSettle()
     #expect(f.store.value == resetReference)
     #expect(f.store.value.look(for: .idle) == reference.look(for: .idle))
@@ -602,7 +605,7 @@ private func inkBounds(_ bitmap: NSBitmapImageRep, alpha: CGFloat = 0.55) throws
 }
 
 @Test(requiresPanelRendering) @MainActor func appearanceLinkOnlyOccupiesRoomForBluetoothAndReturnsToSettings() throws {
-    #expect(BudsPanelPage.appearance.back == .settings)
+    #expect(PanelPage.appearance.parent == .settings)
     let primary = MenuBarIconSetting(style: .constant(.earbuds), appearance: .default, openAppearance: {})
         .frame(width: Theme.panelWidth - 52)
     let bluetooth = MenuBarIconSetting(style: .constant(.bluetooth), appearance: .default, openAppearance: {})

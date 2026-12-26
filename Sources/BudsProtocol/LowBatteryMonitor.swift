@@ -5,7 +5,7 @@ public struct LowBatteryMonitor: Sendable {
     public let hysteresis: Int
     private var alerted: Set<EarbudPosition> = []
 
-    public init(threshold: Int = 15, hysteresis: Int = 5) {
+    public init(threshold: Int = BatteryLevel.lowThreshold, hysteresis: Int = 5) {
         self.threshold = threshold
         self.hysteresis = hysteresis
     }

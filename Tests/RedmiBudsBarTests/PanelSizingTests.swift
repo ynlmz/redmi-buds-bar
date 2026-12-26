@@ -43,9 +43,9 @@ import Testing
     var measured: CGFloat?
     let content = BluetoothPanelChrome(onHeight: { measured = $0 }) {
         Text("Bluetooth").font(.title3)
-        Text("Connected Devices")
+        Text("Connected devices")
         Text("Redmi Buds 6 Lite").frame(height: 40)
-        Text("Paired Devices")
+        Text("Paired devices")
         Text("Bluetooth Speaker").frame(height: 40)
         Divider()
         Text("Bluetooth Settings…")
@@ -72,4 +72,15 @@ import Testing
     #expect(direct == leftPanelToRight)
     #expect(direct == shortScreen)
     #expect(direct > 170 && direct < 270)
+}
+
+@Test func statusItemAnchorsThePanelOnlyOnceItIsInTheMenuBar() {
+    let screen = NSRect(x: 0, y: 0, width: 1728, height: 1117)
+    let second = NSRect(x: -1920, y: 200, width: 1920, height: 1080)
+    func item(y: CGFloat) -> NSRect { NSRect(x: 900, y: y, width: 30, height: 24) }
+    #expect(PanelController.isInMenuBar(item(y: 1085), of: screen))
+    #expect(PanelController.isInMenuBar(item(y: 1117), of: screen))  // automatically hidden menu bar
+    #expect(PanelController.isInMenuBar(item(y: 1256), of: second))
+    #expect(!PanelController.isInMenuBar(item(y: 0), of: screen))
+    #expect(!PanelController.isInMenuBar(item(y: -24), of: screen))
 }

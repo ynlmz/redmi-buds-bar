@@ -25,7 +25,7 @@ import Testing
     for language in Localizer.supported {
         let path = try #require(resources.path(forResource: language, ofType: "lproj"))
         let bundle = try #require(Bundle(path: path))
-        for key in ["Menu bar", "Controls", "General", "Configured: %ld", "Icon", "Appearance"] {
+        for key in ["Menu bar", "Controls", "General", "Not set", "Icon", "Appearance"] {
             let text = bundle.localizedString(forKey: key, value: "MISSING", table: nil)
             #expect(text != "MISSING")
             #expect(text.components(separatedBy: "%ld").count == key.components(separatedBy: "%ld").count)
@@ -62,7 +62,7 @@ func settingsOverviewRendersWithAndWithoutBluetoothAppearance() throws {
             var compactHeight = 0
             for style in [MenuBarIconStyle.earbuds, .bluetooth] {
                 let content = VStack(spacing: 12) {
-                    HeaderView(model: model, page: .constant(.settings))
+                    PanelHeader(model: model, page: .settings, navigate: { _ in })
                     SettingsPage(model: model, iconStyle: .constant(style), appearance: .default,
                                  configuredShortcuts: 3, openShortcuts: {}, openAppearance: {})
                 }
@@ -88,12 +88,12 @@ func settingsOverviewRendersWithAndWithoutBluetoothAppearance() throws {
 }
 
 @Test(requiresPanelRendering) @MainActor
-func settingsDestinationRespondsAcrossItsWholeRowWithoutTakingFocus() throws {
+func navigationRowRespondsAcrossItsWholeWidthWithoutTakingFocus() throws {
     _ = NSApplication.shared
     var presses = 0
     let width = Theme.panelWidth - 52
-    let row = SettingsDestination(title: "Appearance", symbol: "paintbrush.pointed",
-                                  summary: "Custom", identifier: "test") { presses += 1 }
+    let row = NavigationRow(title: "Appearance", symbol: "paintbrush.pointed",
+                            value: "Custom", identifier: "test") { presses += 1 }
         .frame(width: width)
     let host = NSHostingView(rootView: row)
     let bounds = NSRect(origin: .zero, size: host.fittingSize)

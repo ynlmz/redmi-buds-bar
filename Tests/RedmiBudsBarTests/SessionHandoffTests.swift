@@ -13,9 +13,13 @@ import Testing
     var foreground: Bool
     var paired = true
     var linked = true
+    var deviceID = "buds"
+    var alerts: [LowBatteryNotifier.Alert] = []
     var onOpen: (() -> Void)?
     var onRelease: (() -> Void)?
-    var opens = 0, releases = 0, inventories = 0, writes = 0
+    var opens = 0, releases = 0, inventories = 0
+    var frames: [[UInt8]] = []
+    var writes: Int { frames.count }
     var connections: [() -> Void] = []
     var disconnects: [(String) -> Void] = []
     var removedConnect = 0, removedDisconnect = 0
@@ -32,7 +36,7 @@ import Testing
             paired: { [unowned self] in
                 self.inventories += 1
                 guard self.paired else { return [] }
-                let candidate = DeviceCandidate(id: "buds", name: "Redmi Buds 6 Lite", isConnected: self.linked)
+                let candidate = DeviceCandidate(id: self.deviceID, name: "Redmi Buds 6 Lite", isConnected: self.linked)
                 return [.init(candidate: candidate, isConnected: { [unowned self] in self.linked },
                               observeDisconnect: { [unowned self] callback in
                     self.disconnects.append(callback)
@@ -40,8 +44,9 @@ import Testing
                 }, open: { [unowned self] _ in self.opens += 1; self.onOpen?() })]
             },
             releaseChannel: { [unowned self] in self.releases += 1; self.onRelease?() })
-        return BudsViewModel(transport: transport, environment: environment) { [unowned self] _ in
-            self.writes += 1; return true
+        let lowBattery = LowBatteryNotifier(isEnabled: { true }) { [unowned self] in self.alerts.append($0) }
+        return BudsViewModel(transport: transport, environment: environment, lowBattery: lowBattery) { [unowned self] frame in
+            self.frames.append(frame); return true
         }
     }()
 
@@ -54,9 +59,9 @@ import Testing
     func wake() { center.post(name: NSWorkspace.didWakeNotification, object: nil) }
     var pending: [TimeInterval] { clock.jobs.filter { !$0.cancelled }.map(\.seconds) }
     func fire() { clock.jobs.first(where: { !$0.cancelled })?.fire() }
-    func report() {
+    func report(left: UInt8 = 85) {
         transport.onEvent?(.data(Message(type: .response, opcode: .getDeviceInfo, sequence: 0,
-                                         payload: [4, 7, 85, 86, 90]).encode()))
+                                         payload: [4, 7, left, 86, 90]).encode()))
         transport.onEvent?(.data(Message(type: .response, opcode: .getDeviceRunInfo, sequence: 1,
                                          payload: [2, 9, AmbientSoundMode.off.rawValue]).encode()))
     }
@@ -253,6 +258,77 @@ import Testing
         #expect(h.model.connection == .connected && h.opens == 2)
     }
 
+    @Test func earbudsThatComeBackOnTheirOwnRegainControlsAfterADisconnectFromTheApp() {
+        let h = LoginSession()
+        _ = h.model
+        h.report()
+        h.model.pauseAutomaticReconnect(id: "buds")
+        h.linked = false
+        // Another pair connecting says nothing about the one that was disconnected here.
+        h.connections.last?()
+        h.fire()
+        #expect(h.model.connection == .disconnected && h.opens == 1)
+        // Opening the case or using System Settings links them again.
+        h.linked = true
+        h.connections.last?()
+        h.fire()
+        h.report()
+        #expect(h.opens == 2 && h.model.connection == .connected)
+    }
+
+    @Test func anotherPairChosenAutomaticallyHasItsOwnLowBatteryHistory() {
+        let h = LoginSession()
+        _ = h.model
+        func reconnect(as id: String) {
+            h.linked = false
+            h.disconnects.last?(h.deviceID)
+            #expect(h.model.connection == .disconnected)
+            h.deviceID = id
+            h.linked = true
+            h.connections.last?()
+            h.fire()
+            h.report(left: 10)
+            #expect(h.model.connection == .connected && h.model.selectedDeviceID == id)
+        }
+        h.report(left: 10)
+        #expect(h.alerts.count == 1)
+        reconnect(as: "buds") // the same discharge is not announced twice
+        #expect(h.alerts.count == 1)
+        reconnect(as: "other")
+        #expect(h.alerts.count == 2)
+    }
+
+    @Test func locatingSoundStopsBeforeTheControlChannelIsReleased() {
+        func stops(_ h: LoginSession) -> Int {
+            let stop: [UInt8] = [4, 0, 9, 0, FindTarget.both.rawValue]
+            var decoder = FrameDecoder()
+            var messages: [Message] = []
+            for frame in h.frames { messages += decoder.feed(frame) }
+            return messages.filter { $0.opcode == .setConfig && $0.payload == stop }.count
+        }
+        let releases: [(LoginSession) -> Void] = [
+            { $0.model.stopBackgroundReconnects() },
+            { $0.switchTo(false) },
+            { $0.model.pauseAutomaticReconnect(id: "buds") },
+        ]
+        for release in releases {
+            let h = LoginSession()
+            _ = h.model
+            h.report()
+            h.model.toggleFind(.left)
+            let before = stops(h)
+            h.onRelease = { #expect(stops(h) == before + 1) }
+            release(h)
+            #expect(h.releases == 1 && h.model.findingTarget == nil)
+            #expect(h.model.commandError == nil)
+        }
+        let quiet = LoginSession()
+        _ = quiet.model
+        quiet.report()
+        quiet.switchTo(false)
+        #expect(stops(quiet) == 0)
+    }
+
     @Test(requiresPanelRendering) func unavailablePanelFitsAllLocalesWithoutLiveHardware() throws {
         let h = LoginSession()
         _ = h.model
@@ -269,8 +345,8 @@ import Testing
             }
             for scheme in [ColorScheme.light, .dark] {
                 let panel = VStack(spacing: 12) {
-                    HeaderView(model: h.model, page: .constant(.controls))
-                    OfflineCard(model: h.model)
+                    PanelHeader(model: h.model, page: .controls, navigate: { _ in })
+                    OfflinePage(model: h.model, openBluetoothSettings: {})
                 }.padding(14).frame(width: Theme.panelWidth).fixedSize(horizontal: false, vertical: true)
                     .environment(\.colorScheme, scheme).environment(\.locale, localizer.locale)
                 let image = try #require(ImageRenderer(content: panel).cgImage)
