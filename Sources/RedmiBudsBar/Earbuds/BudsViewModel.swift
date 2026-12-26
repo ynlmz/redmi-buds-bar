@@ -33,29 +33,9 @@ final class BudsViewModel {
     let noiseShortcutPreferences: NoiseShortcutPreferences
     private var shortcutChangePending = false
     var shortcutFeedback: ((String) -> Void)?
-    private(set) var equalizerChangeFailed = false
-    private(set) var confirmedPersonalPresetID: UUID?
-
-    private enum EqualizerChoice: Equatable {
-        case firmware(EqualizerPreset)
-        case curve(EqualizerCurve, personal: SavedEqualizerPreset? = nil)
-
-        var personalID: UUID? {
-            if case .curve(_, let personal) = self { return personal?.id }
-            return nil
-        }
-
-        func matches(_ state: DeviceState) -> Bool {
-            switch self {
-            case .firmware(let preset): state.equalizerPreset == preset
-            case .curve(let curve, _): state.equalizerPreset == .custom && state.equalizerCurve == curve
-            }
-        }
-    }
-
-    private var pendingEqualizer: EqualizerChoice?
-    private var queuedEqualizer: EqualizerChoice?
-    private var equalizerReadback = DeviceState()
+    private var equalizer = EqualizerChange()
+    var equalizerChangeFailed: Bool { equalizer.failed }
+    var confirmedPersonalPresetID: UUID? { equalizer.confirmedPersonalID }
 
     static let selectedDeviceKey = "selectedDeviceAddress"
 
@@ -351,34 +331,12 @@ final class BudsViewModel {
         case .equalizerReadback:
             break
         }
-        var confirmedEqualizerReadback = false
         let priorMode = state.noiseMode
         let priorPosition = state.position
         var updated = state
-        if case .equalizerReadback = event, let pendingEqualizer {
-            equalizerReadback.apply(event, model: controlModel)
-            if pendingEqualizer.matches(equalizerReadback) {
-                confirmedEqualizerReadback = true
-                updated.equalizerPreset = equalizerReadback.equalizerPreset
-                if let curve = equalizerReadback.equalizerCurve { updated.equalizerCurve = curve }
-                equalizerTimeout?.cancel()
-                confirmedPersonalPresetID = pendingEqualizer.personalID
-                self.pendingEqualizer = nil
-                Log.protocolLog.info("Equalizer selection confirmed")
-            }
-        } else {
-            updated.apply(event, model: controlModel)
-            if pendingEqualizer != nil {
-                updated.equalizerPreset = state.equalizerPreset
-                updated.equalizerCurve = state.equalizerCurve
-            } else if updated.equalizerPreset != state.equalizerPreset || updated.equalizerCurve != state.equalizerCurve {
-                // The earbuds reported another equalizer since; the old failure no longer describes them.
-                equalizerChangeFailed = false
-            }
-        }
-        if pendingEqualizer == nil && (updated.equalizerPreset != .custom
-            || (updated.equalizerCurve != state.equalizerCurve && !confirmedEqualizerReadback)) {
-            confirmedPersonalPresetID = nil
+        if equalizer.apply(event, to: &updated, model: controlModel) {
+            equalizerTimeout?.cancel()
+            Log.protocolLog.info("Equalizer selection confirmed")
         }
         if state != updated { state = updated }
         if case .equalizerReadback = event { sendQueuedEqualizer() }
@@ -514,10 +472,7 @@ final class BudsViewModel {
             shortcutFeedback?(tr("Earbuds disconnected"))
         }
         equalizerTimeout?.cancel()
-        pendingEqualizer = nil
-        queuedEqualizer = nil
-        confirmedPersonalPresetID = nil
-        equalizerChangeFailed = false
+        equalizer = EqualizerChange()
     }
 
     func setNoiseCancellingStrength(_ value: NoiseCancellingStrength) {
@@ -575,54 +530,28 @@ final class BudsViewModel {
     }
 
     private func requestEqualizerChange(_ choice: EqualizerChoice) {
-        guard connection == .connected else { return }
-        if let pendingEqualizer {
-            // Finish the write/readback already on the wire, then apply the most recent click.
-            queuedEqualizer = choice == pendingEqualizer ? nil : choice
-            return
-        }
-        guard equalizerChangeFailed || !choice.matches(state) else {
-            confirmedPersonalPresetID = choice.personalID
-            return
-        }
-        pendingEqualizer = choice
-        equalizerReadback = DeviceState()
-        equalizerChangeFailed = false
+        guard connection == .connected, let choice = equalizer.request(choice, current: state) else { return }
         equalizerTimeout = Task { [weak self] in
             try? await Task.sleep(for: .seconds(3))
-            guard !Task.isCancelled, let self else { return }
-            self.failEqualizerChange()
+            guard !Task.isCancelled else { return }
+            self?.failEqualizerChange()
         }
-        let command: Command
-        switch choice {
-        case .firmware(let preset): command = .setEqualizerPreset(preset)
-        case .curve(let curve, _): command = .setCustomEqualizer(curve)
-        }
-        if run(command) { commandError = nil } else { failEqualizerChange() }
+        if run(choice.command) { commandError = nil } else { failEqualizerChange() }
     }
 
     private func failEqualizerChange() {
         equalizerTimeout?.cancel()
         session.cancelEqualizerChange()
-        pendingEqualizer = nil
-        equalizerChangeFailed = true
+        equalizer.fail()
         sendQueuedEqualizer()
     }
 
     private func sendQueuedEqualizer() {
-        guard pendingEqualizer == nil, let next = queuedEqualizer else { return }
-        queuedEqualizer = nil
-        requestEqualizerChange(next)
+        if let next = equalizer.takeQueued() { requestEqualizerChange(next) }
     }
 
-    /// The queued choice takes precedence in the UI; the active preset still comes from device readback.
-    var equalizerApplyingTitle: String? {
-        switch queuedEqualizer ?? pendingEqualizer {
-        case .firmware(let preset): preset.title
-        case .curve(let curve, let personal): personal?.name ?? CustomEqualizerPreset.matching(curve)?.title ?? tr("Custom EQ")
-        case nil: nil
-        }
-    }
+    /// The equalizer being applied; the active preset still comes from device readback.
+    var equalizerApplyingTitle: String? { equalizer.latest?.title }
 
     func toggleFind(_ target: FindTarget) {
         guard connection == .connected else { return }

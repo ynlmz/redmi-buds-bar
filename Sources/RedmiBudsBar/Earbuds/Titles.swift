@@ -79,6 +79,16 @@ extension CustomEqualizerPreset {
     }
 }
 
+extension EqualizerChoice {
+    var title: String {
+        switch self {
+        case .firmware(let preset): preset.title
+        case .curve(let curve, let personal):
+            personal?.name ?? CustomEqualizerPreset.matching(curve)?.title ?? tr("Custom EQ")
+        }
+    }
+}
+
 extension TapType {
     var title: String {
         switch self {
